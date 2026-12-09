@@ -1,0 +1,28 @@
+# 三条外部代码线的基线登记表 —— 机器可读版。
+#
+# 一行 = 一条外部代码线（我们不是它的作者，但它决定设备上的行为）。
+# 漂移检查器 tools/r7s_baseline_check.py 照这张表跑。
+#
+# 列的含义：
+#   线名        内部标识，检查器按它分组
+#   上游仓库    代码的权威来源（GitHub owner/repo）
+#   基线标识    我们钉住的那个 tag / release
+#   基线 commit 该标识对应的 commit（tag 是 annotated tag 时取**它指向的那个 commit**，
+#               不是 tag 对象本身的 sha —— 两者不同，别搞混）
+#   制品        发布物文件名（release asset）；"-" = 无发布物，从源码取
+#   制品SHA256  发布物的 sha256（GitHub releases API 的 digest 字段）；"-" = 无
+#   安装位置    设备上的落点
+#   版本判据    在设备上怎么读出「当前是哪个版本」—— 检查器用它做核对
+#   状态        ok=设备上与基线一致  gap=有差异待核  stale=已落后于上游
+#   备注        人看的说明
+#
+# ⚠️ 「状态」是**人/工具核出来的**，不是愿望。改基线时：
+#   ① 改本表 ② 改安装脚本里的同名字段 ③ 跑 tools/r7s_baseline_check.py 复核 ④ 提交。
+#
+# 磁盘格式：制表符分隔。字段里不能出现制表符。
+
+线名	上游仓库	基线标识	基线commit	制品	制品SHA256	安装位置	版本判据	状态	备注
+koreader	koreader/koreader	v2026.07.1	9192014d8bd82a91dc1012473be0f238dedfdb54	koreader-kindle-v2026.07.1.zip	1fa9cc2784ffa42eaa309445d4e81661f825614c9c32349554fed6e4c8757a1d	/user/koreader/	cat /user/koreader/git-rev	ok	armel 软浮点 **只能用 kindle 包**，kobo 的 armhf 包会「浮点全错且不崩」。基线 pin 在 build/r7s/make-dist.sh。整包不入库（AGENTS.md §1）。
+weread-upstream	finlater/weread.koplugin	v1.6.0	1f4861d3d66549c658e87d8aee96f8977863d836	weread.koplugin-v1.6.0.zip	647abca30fe7638d67c5c24e483409acdedaa758194f177863d1385365258d51	/user/koreader/plugins/weread.koplugin/	grep version /user/koreader/plugins/weread.koplugin/_meta.lua	ok	**上游已清空源码**（2026-12-04 17:17 main 被清成 61 字节合规声明）。release 资产仍在，但 releases/latest 已漂到 v1.7.1（含闲鱼入口）⇒ 本行的 pin 只对「按版本号下载」成立，**挡不住插件自更新**。
+weread-fork	wuruofan/weread.koplugin	feature/ota-channel-wuruofan	8865d03622504b0a148da98ed2184a15e3b0d34f	-	-	/user/koreader/plugins/weread.koplugin/	grep version /user/koreader/plugins/weread.koplugin/_meta.lua	-	我们的 fork（parent = lonelygo/weread.koplugin）。**设备上还没装**。基线 commit 是 OTA 改指本 fork 那个提交（分支 feature/ota-channel-wuruofan，尚未 push ⇒ 远端还没有这个 commit）。仍缺 **A3' 合规闸门**（suspend 丢弃 + 补报默认关）才能装机。
+weread-ota	wuruofan/weread.koplugin	-	-	-	-	/user/koreader/plugins/weread.koplugin/	-	planned	**插件自更新的目标** = 我们的 fork。代码已改（fork 分支 feature/ota-channel-wuruofan，commit 8865d03）：weread/lib/updater.lua 的 `local repository` 已改成 `wuruofan/weread.koplugin`；:17-18 的 API_URL / RELEASE_PREFIX 由它派生；:148-150 的 URL 前缀校验随之生效。**还差一步：在 fork 上手工建 release**（fork 不携带 release 资产）⇒ 在那之前 OTA 查不到任何版本，插件会「查更新失败」但不会崩、不会装任何东西。

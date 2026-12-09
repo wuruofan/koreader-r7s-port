@@ -1,0 +1,54 @@
+.DS_Store
+
+# 探测服务运行时产物
+tools/hits.log
+tools/server.out
+tools/telnet_hits.txt
+tools/telnet_brute.log
+tools/*.pyc
+__pycache__/
+
+# 本地临时文件
+*.tmp
+*.bak
+*.bak2-*
+
+# 工具会话状态（含本机绝对路径，不提交）
+.trae/
+# WorkBuddy 私有目录：会话记忆/状态不入库。
+# skills/ 放行 —— 它只是指向 .agents/skills/ 的软链接镜像（真源在 .agents/，入库），
+# 放行后只认 WorkBuddy 约定的工具也能发现项目级 skill。
+.workbuddy/*
+!.workbuddy/skills/
+!.workbuddy/README.md
+
+# 注意：artifacts/ 是有意保留的实证数据（设备日志、CVE 数据集）
+# 不要加入 .gitignore
+
+# 分区镜像：大分区（rootfs/data/home/overlay 含用户数据）不入库，
+# 小的系统关键镜像（env/boot/recovery/boot0/boot1）白名单保留
+artifacts/images/*.bin
+!artifacts/images/p4_env.bin
+!artifacts/images/p4_boot6.bin
+!artifacts/images/p2_recovery64m.bin
+!artifacts/images/mmcblk0boot0.bin
+!artifacts/images/mmcblk0boot1.bin
+
+# 厂商固件包（149MB，从厂商服务器下载）：可重新取得，只留 README 与 md5
+artifacts/vendor-fw/*
+!artifacts/vendor-fw/README.md
+
+# KOReader 兼容性验证下载物（42MB 官方构建，可由脚本重新取得）
+build/probe/
+# 打包产物（81MB 部署目录，可由 build/r7s/make-dist.sh 重建）
+build/r7s/dist/
+
+# 从设备内核提取出来的原始镜像（20MB，逆向分析一次性输入；
+# tools/r7s_extract_kernel.py + r7s_disasm.py 可重新生成）
+build/r7s/kernel/
+
+# 设备端推送用的压缩暂存（源文件 .lua 在同目录，推送时 gzip 生成）
+build/r7s/koreader-port/*.lua.gz
+
+# ko-bootmode.sh 推送时留下的改名副本，会与真源分叉而无人察觉
+build/r7s/koreader-port/device-r7s.device.lua

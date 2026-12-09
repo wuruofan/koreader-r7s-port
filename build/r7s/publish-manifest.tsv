@@ -1,0 +1,70 @@
+# 公开仓内容清单 —— tools/r7s_publish.py 按它选文件。
+#
+# 列：rule <TAB> src-pattern <TAB> dest <TAB> note
+#   rule : include（收进公开仓） / exclude（强制剔除）
+#   dest : `-` 保持原路径；`.` 去掉 src-pattern 的固定前缀后放到仓库根
+#
+# ⚠️ 顺序即优先级：**第一条命中的规则说了算** ⇒ exclude 必须全部排在 include 前面，
+#    否则宽泛的 include（例如 `tools/*.py`）会把敏感文件先捞进来。
+#
+# 判据一句话：**公开的每一样东西，作用只能是「让这台机器的主人用上自己的机器」**；
+# 作用是「对付别人的机器」或「通用攻击能力」的一律 exclude。
+
+# ============================ 排除（先写，优先级最高） ============================
+
+exclude	artifacts/**	-	厂商固件与私有代码、原始日志、个人台账（版权 + 体积 + 隐私）
+exclude	docs/handoff/**	-	个人工作日志（103 个）
+exclude	docs/plans/**	-	方案与计划：开发过程产物（2026-12-06 用户拍板不公开）
+exclude	docs/reviews/**	-	评审记录：开发过程产物（2026-12-06 用户拍板不公开）
+exclude	docs/03-attack-surface/**	-	攻击面取证的原始记录
+exclude	docs/04-exploit/**	-	口令爆破尝试记录
+exclude	docs/05-cve/**	-	CVE 实测原始记录（含 exploit 过程）
+exclude	tools/telnet/**	-	通用 telnet 爆破器
+exclude	tools/cve/**	-	通用 CVE PoC 批量脚本
+exclude	tools/ftp/**	-	通用 FTP 漏洞测试
+exclude	tools/http/**	-	通用 HTTP 漏洞测试
+exclude	tools/epub/**	-	与本项目无关的 EPUB 工具
+exclude	tools/r7s_rce/**	-	通用 RCE 工具
+exclude	tools/archive/**	-	归档的废弃脚本
+exclude	tools/export_image.py	-	产出可再分发的厂商镜像
+exclude	tools/r7s_lwifi_cmds.py	-	无线模块探针（与移植无关）
+exclude	build/r7s/archive/**	-	遗留脚本（README 已标注勿用）
+exclude	build/r7s/dist/**	-	本地产物
+exclude	build/r7s/kernel/**	-	本地产物
+exclude	build/r7s/koreader-port/fonts/FZJuZhenXinFang-R-JF.ttf	-	方正字库：再分发需授权
+exclude	build/r7s/koreader-port/fonts/FangZhengShengShiKaiShuJianTi-Da-2.ttf	-	方正字库：再分发需授权
+exclude	build/r7s/publish-scrub.tsv	-	这张表存的是**本机真实** MAC/序列号（发布时被替换成占位符后对公开仓也没有审计价值）⇒ 公开仓用 tools/r7s_publish.py --check-repo 的模式化自检
+
+# ============================ 纳入 ==============================================
+
+# 面向用户的门面（发布时落到仓库根）
+include	build/r7s/public/**	.	公开版 README / INSTALL / CHANGELOG / CI
+
+# 许可证与声明
+include	LICENSE	-	AGPL-3.0 全文（KOReader 衍生 ⇒ 跟随上游）
+include	NOTICE	-	致谢与第三方版权声明
+
+# 移植层
+include	build/r7s/koreader-port/**	-	端口模块 + userpatch + 幂等安装器 + 字体（仅 OFL 与可商用款）
+include	build/r7s/*.sh	-	开机链与守护脚本
+include	build/r7s/manifest.tsv	-	机器可读装机清单
+include	build/r7s/baselines.tsv	-	版本钉（唯一真源）
+include	build/r7s/make-dist.sh	-	打包 KOReader + 应用移植
+include	build/r7s/README.md	-	装机顺序与铁律
+include	build/r7s/publish-manifest.tsv	-	本清单（留档，便于复核发布口径）
+
+# 移植相关工具（顶层文件；子目录已被上面的 exclude 排除）
+include	tools/*.py	-	安装器、干跑、漂移检查、设备通道、发布流水线
+include	tools/*.sh	-	自检脚本
+include	tools/*.lua	-	端口层 / 波形 / 选择器 / 输入的离线单测（贡献者要跑）
+include	tools/README.md	-	工具说明
+include	.gitignore	-	忽略打包产物与本地缓存（否则贡献者 clone 下来 git status 一片红）
+
+# 文档精选：结论与用户相关，不含个人日志与取证原始记录
+include	docs/07-hardware/SPEC-device-facts.md	-	设备事实完整版
+include	docs/07-hardware/SPEC-boot-sequence.md	-	开机链规范（装机与重启必读）
+include	docs/06-koreader-port/**	-	KOReader 移植文档
+include	docs/debug/2026-10-17-koreader-porting-debug-handbook.md	-	移植调试手册（贡献者用）
+include	docs/runbooks/**	-	干活流程：升基线 / 插件发版 / 装机验收 / 发布公开仓 / 新设备从零
+include	docs/traps-and-pitfalls.md	-	踩坑总账（用户照着做时会撞到的坑 + 判据）
+include	docs/README-naming-conventions.md	-	文档命名规范

@@ -1,0 +1,47 @@
+name: ci
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+
+      - name: 依赖（干跑要用 luajit 真去改 reader.lua）
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y luajit
+
+      - name: 设备侧脚本语法自检（POSIX sh）
+        run: |
+          fail=0
+          for f in build/r7s/*.sh build/r7s/koreader-port/*.sh tools/*.sh; do
+            sh -n "$f" || { echo "SYNTAX FAIL: $f"; fail=1; }
+          done
+          [ "$fail" -eq 0 ] && echo "所有设备侧脚本 sh -n 通过"
+          exit "$fail"
+
+      - name: 移植干跑（幂等 + 端口模块齐全）
+        run: python3 tools/r7s_apply_dryrun.py
+
+      - name: 公开内容自检（不得含设备身份 / 厂商材料 / 通用攻击工具）
+        run: python3 tools/r7s_publish.py --check-repo
+
+      - name: 链接自检（可点的 markdown 链接不得断）
+        run: python3 tools/r7s_linkcheck.py --md-only
+
+      - name: Pages 三件套齐不齐（配置 / 页面 / Gemfile / workflow）
+        run: python3 tools/r7s_pages_check.py
+
+      - name: 基线漂移（需要网络，只作提示）
+        continue-on-error: true
+        run: python3 tools/r7s_baseline_check.py

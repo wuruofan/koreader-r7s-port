@@ -1,0 +1,58 @@
+# NOTICE
+
+本仓库（KOReader 在国文 R7s 上的移植）包含下列第三方作品与素材，
+各自的版权与许可见对应文件：
+
+## KOReader
+
+本项目的显示路径、输入适配、设备电源管理等代码，是基于
+[KOReader](https://github.com/koreader/koreader) 的修改。
+
+KOReader 以 **AGPL-3.0**（GNU Affero General Public License v3）授权，
+见上游仓库的 `COPYING`。**本仓库是对它的修改版，属于衍生作品，因此整体同样以
+AGPL-3.0 发布**（`LICENSE` 即 AGPL-3.0 全文），而不是 GPL-3.0。
+
+> 这一条曾经写错过（标成 GPL-3.0）。差别不只是名字：AGPL 第 13 条要求
+> **通过网络向他人提供本软件时，也要向使用者提供对应源码**。本仓按 AGPL 履约。
+
+凡改编自 KOReader 的文件（典型如 `build/r7s/koreader-port/fb_sunxi.device.lua`
+与 `build/r7s/koreader-port/frontend-device.lua`），其版权归 KOReader 贡献者，
+按 AGPL-3.0 使用；本仓在这些文件上的修改同样以 AGPL-3.0 提供。
+
+KOReader 的上游贡献者名单见其仓库的 `AUTHORS` 文件。
+
+## 微信读书 KOReader 插件（weRead）
+
+插件是**独立仓库**，不在本仓库内：
+<https://github.com/wuruofan/weread.koplugin>
+
+它 fork 自 <https://github.com/lonelygo/weread.koplugin>（原作者 finlater），
+以 **AGPL-3.0** 授权。本仓库只提供安装脚本与版本钉（`build/r7s/baselines.tsv`），
+不包含插件源码。
+
+## 字体
+
+`build/r7s/koreader-port/fonts/` 下随本仓发布的字体：
+
+| 字体 | 许可 |
+|---|---|
+| `LXGWWenKaiScreen.ttf`（霞鹜文楷屏幕版） | SIL Open Font License 1.1 |
+| `HarmonyOS_Sans_Regular.ttf` | Apache License 2.0（华为 HarmonyOS Sans 免费商用条款） |
+
+其余中文字体（如方正系列）**不在本仓库发布**：其再分发需单独授权。
+需要时请自行安装，或见 `build/r7s/koreader-port/fonts/README.md`。
+
+## 设备厂商素材
+
+本仓库**不发布**下列厂商素材：固件镜像、Qtopia 源码、厂商私有库、
+厂商文档。这些版权属于设备厂商。
+
+若你需要（例如救砖），请按 `docs/07-hardware/SPEC-device-facts.md`
+里的说明**从你自己的设备**提取；仓库提供了提取脚本（`tools/r7s_extract.py`），
+但不含厂商镜像本身。
+
+## 研究与取证
+
+部分文档记录了设备的安全面分析与 CVE 逐条判定（CVE 数据库来自
+美国 NVD 的公开数据集）。这些内容以**事实记录**为目的，
+不含通用攻击工具，也不针对任何第三方设备。

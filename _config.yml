@@ -1,0 +1,51 @@
+# Jekyll 配置 —— 只为 GitHub Pages 那一页服务。
+#
+# 为什么单独一份：公开仓的 docs/ 装的是**文档**（结论、runbook、踩坑账），
+# 而 Pages 要的是**一个网站**。两者混在一起会让 Jekyll 把 100 多个 md 都编译成
+# 页面，而那些文档之间的相对链接在站点里会失效。
+#
+# ⇒ 只编译 site/ 这一个目录，其余文件原样拷过去（include 列表里没写到的
+#    就不会进 _site）。
+
+title: 国文 R7s 装机向导
+description: 把 KOReader 装到国文 R7s 电子书阅读器上：开机自动联网、开机自动进阅读器。
+
+# ⚠️ **baseurl 必须写**：这个仓是**项目页**（不是用户主页）⇒ 站点挂在
+#    https://wuruofan.github.io/koreader-r7s-port/ 下面。
+#    不写 baseurl 的话，Jekyll 主题的 `relative_url` 会把 CSS/JS 指到
+#    https://wuruofan.github.io/assets/... ⇒ 404 ⇒ **页面没有样式**。
+#    （维护者自己有一个 GitHub.io 个人主页，所以这里只能是二级页面。）
+baseurl: "/koreader-r7s-port"
+
+# 不做 permalink 魔法：唯一的页面就是 site/index.md ⇒ /
+permalink: /
+
+markdown: kramdown
+kramdown:
+  input: GFM
+  hard_wrap: false
+
+# 主题：GitHub 自带的 minima 足够（不需要下载任何东西 ⇒ 离线也能构建）
+theme: minima
+
+# 只编译 site/ 这一页
+include:
+  - site
+
+exclude:
+  - Gemfile
+  - Gemfile.lock
+  - vendor
+  # 仓库根的这两个是**给 GitHub 看的**，不是站点页面：
+  # 它们里的相对链接指向仓库里的文件，编成页面后点不开。
+  - README.md
+  - INSTALL.md
+  - CHANGELOG.md
+  - LICENSE
+  - NOTICE
+
+defaults:
+  - scope:
+      path: ""
+    values:
+      layout: default

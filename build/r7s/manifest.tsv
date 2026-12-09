@@ -1,0 +1,78 @@
+源(仓库相对路径)	设备路径	类别	作用	安装方式	状态
+# ---------------------------------------------------------------------------
+# R7s 装机清单 —— 机器可读版。装机器（未来的 r7s_install.py）照这张表跑。
+# 类别：deploy=开机链依赖  probe=只写日志、不参与开机  marker=开关/状态文件
+# 安装方式：apply=由 koreader-port/apply.sh 装  direct=直接推  exec=推上去再执行
+# 状态：ok=有装法  gap=设备上实际存在但仓库的安装器没装（⇒ 一键装机后行为会变）
+#       skip=本路线**明确不装**（理由写在那一行里）
+# ---------------------------------------------------------------------------
+# --- KOReader 运行时与端口 -----------------------------------------------------
+koreader-kindle-v2026.07.1.zip	/user/koreader/	deploy	KOReader 运行时（armel 软浮点 kindle 包，**不能用 kobo 的 armhf 包**）	direct	ok
+build/r7s/koreader-port/device-r7s.lua	/user/koreader/frontend/device/r7s/device.lua	deploy	端口本体（isR7s / 显示 / 触摸 / 电源）	apply	ok
+build/r7s/koreader-port/frontend-device.lua	/user/koreader/frontend/device.lua	deploy	probe hook（探测到 R7s 就切端口）	apply	ok
+build/r7s/koreader-port/fb_sunxi.device.lua	/user/koreader/ffi/framebuffer_sunxi.lua	deploy	sunxi 显示层（带 tag 的 trace 版，关机终态验收靠它）	apply	ok
+build/r7s/koreader-port/r7s-powerd.lua	/user/koreader/frontend/device/r7s/powerd.lua	deploy	前光/电源 ioctl	apply	ok
+build/r7s/koreader-port/r7s-frontlight.lua	/user/koreader/frontend/device/r7s/frontlight.lua	deploy	前光控制	apply	ok
+build/r7s/koreader-port/r7s-gsensor.lua	/user/koreader/frontend/device/r7s/gsensor.lua	deploy	重力旋转：加速度计采样与姿态判定	apply	ok
+build/r7s/koreader-port/r7s-touch-filter.lua	/user/koreader/frontend/device/r7s/touch_filter.lua	deploy	触摸过滤器：伪双指回写 + 抬起合成（**device.lua 的硬依赖**，缺它=整块屏不可点）	apply	ok
+build/r7s/koreader-port/r7s-input-dev.lua	/user/koreader/frontend/device/r7s/input_dev.lua	deploy	输入节点反查：按 `/proc/bus/input/devices` 的 `Name=` 找 eventN（**不再写死 event3/0/2** —— 触摸驱动已从 gt9xx 换成 goodix-ts，号码只是碰巧没变 ⇒ 驱动一重载就静默失效）⇒ `device.lua` 与 `r7s-powerkey.lua` 的**硬依赖**，缺它=端口起不来	apply	ok
+build/r7s/koreader-port/r7s-powerkey.lua	/user/koreader/frontend/device/r7s/powerkey.lua	deploy	电源键状态（EVIOCGKEY）	apply	ok
+build/r7s/koreader-port/r7s-shutdown.lua	/user/koreader/frontend/device/r7s/shutdown.lua	deploy	关机提示屏	apply	ok
+build/r7s/koreader-port/r7s-lockscreen.lua	/user/koreader/frontend/device/r7s/lockscreen.lua	deploy	锁屏 widget	apply	ok
+build/r7s/koreader-port/r7s-screensaver.lua	/user/koreader/frontend/device/r7s/screensaver.lua	deploy	framework 屏保栈上的锁屏	apply	ok
+build/r7s/koreader-port/r7s-network.lua	/user/koreader/frontend/device/r7s/network.lua	deploy	网络后端（KOReader 侧只读状态）	apply	ok
+build/r7s/koreader-port/r7s-debug.lua	/user/koreader/frontend/device/r7s/debug.lua	deploy	保活开关后端	apply	ok
+build/r7s/koreader-port/r7s-chooser.lua	/user/koreader/r7s-chooser.lua	deploy	开机选择器 UI（**A 路**：reader.lua 的接线用 dofile 调这个路径）	apply	ok
+build/r7s/koreader-port/r7s-chooser.lua	/user/koreader/frontend/device/r7s/chooser.lua	deploy	同一个文件的第二份（B 路 userpatch 用的落点，留着不删）	apply	ok
+build/r7s/koreader-port/r7s-chooser-patch.lua	/user/koreader/patches/2-r7s-chooser.lua	deploy	选择器 userpatch（**B 路**）	skip	skip（2026-11-12 拍板 D1=A ⇒ 只走 A 路；两条路同时装 ⇒ 选择器会**弹两次**。文件留在仓库里作「上游 reader.lua 不能改时的备选」）
+（官方包内 reader.lua + 仓库的接线脚本）	/user/koreader/reader.lua	deploy	开机选择器的接线（**D1=A**）：**不把整份上游文件入库**（AGENTS.md §1：不入库官方包），只管理我们自己加的那几段 ⇒ 上游升级后重跑一次接线脚本即可。官方 md5 `b9568863` ⇒ 打完 `adc3e7c6`（= 设备当前那份，2026-11-12 离线复现字节一致）	exec	ok
+build/r7s/koreader-port/r7s-reader-wiring.lua	（执行器）	deploy	把选择器接线**幂等**打进 reader.lua（锚点变了 ⇒ **报错且不写文件**；逻辑锁在 `tools/r7s_reader_wiring_test.lua`）	exec	ok
+artifacts/logs/r7s-reader-lua-device-20261104.lua	（留证，不装机）	deploy	设备上那份手改 reader.lua 的**原件留证**（md5 adc3e7c6）—— 用来比对接线脚本的输出	-	resolved
+build/r7s/koreader-port/r7s-network-patch.lua	/user/koreader/patches/2-r7s-network.lua	deploy	摘掉危险的 wifi 开关动作	userpatch	apply	ok
+build/r7s/koreader-port/r7s-settings-patch.lua	/user/koreader/patches/2-r7s-settings.lua	deploy	设置页挂保活开关	userpatch	apply	ok
+build/r7s/koreader-port/r7s-menu-focus-patch.lua	/user/koreader/patches/2-r7s-menu-focus.lua	deploy	菜单焦点防漂移（`menu.lua` 的 `mergeTitleBarIntoLayout` 每次重建布局都把高亮下移 2 行）⚠️ **只影响「高亮/OK 确认」那条路**，触屏路径（`touchmenu.lua`）根本不走它 ⇒ 不是「点不动」的成因	userpatch	apply	ok
+build/r7s/koreader-port/r7s-configdialog-flashui-patch.lua	/user/koreader/patches/2-r7s-configdialog-flashui.lua	deploy	设置对话框/切 tab 的整屏 flashui（2026-11-08 修复：不刷则灰药丸发白、旧墨从底下透出）	userpatch	apply	ok
+build/r7s/koreader-port/r7s-ui-guard-patch.lua	/user/koreader/patches/2-r7s-ui-guard.lua	deploy	未绘制按钮点击崩溃修复（2026-10-29；上游 11-09 已修 #16327 ⇒ 本件降级为版本无关兜底，设备仍跑 v2026.07.1 官方包故必须留）	userpatch	apply	ok
+build/r7s/koreader-port/r7s-buffer-restore-patch.lua	/user/koreader/patches/2-r7s-buffer-restore.lua	deploy	关闭 widget 还原缓冲（残影修复）	userpatch	apply	ok
+build/r7s/koreader-port/r7s-flash-clear-patch.lua	/user/koreader/patches/2-r7s-flash-clear.lua	deploy	开机首帧清墨保护	userpatch	apply	ok
+build/r7s/koreader-port/r7s-exit-hint-patch.lua	/user/koreader/patches/8-r7s-exit-hint.lua	deploy	退出提示（**优先级是 8 不是 2**，reader.lua 只应用 0/1/2/8/9）	userpatch	apply	ok
+build/r7s/koreader-port/fonts/*.ttf	/user/koreader/fonts/	deploy	4 个中文字体（31.4MB）	apply（整目录）	ok
+build/r7s/koreader-launch.sh	/user/koreader/koreader-launch.sh	deploy	定制引导（替代原厂 /opt/script/koreader.sh）	direct	ok
+build/r7s/koreader-port/ko-watch.sh	/user/ko-watch.sh	deploy	卡死看护（launcher 用 [ -f /user/ko-watch.sh ] 判存在）	direct	ok
+build/r7s/koreader-port/eink-trace.sh	/user/eink-trace.sh	probe	ko-watch 的 follow 依赖	direct	ok
+# --- 微读插件（第三方发行物，代码不入库；基线见 baselines.tsv）--------------------
+build/r7s/koreader-port/weread-fetch.sh	（执行器，Mac 侧）	deploy	按 **baselines.tsv 里 weread-upstream 那行的版本+摘要** 下载插件 zip 到 /tmp/ko-port（仓库不存 zip）	exec	ok
+build/r7s/koreader-port/weread-install.sh	/user/weread-install.sh	deploy	设备侧装插件：先校 SHA-256 再解到 /user/koreader/plugins/weread.koplugin/；也管自启动开关	exec	ok
+（发布物 weread.koplugin-v1.6.0.zip）	/user/koreader/plugins/weread.koplugin/	deploy	微读插件本体（**第三方发行物，不入库**；版本/摘要钉在 build/r7s/baselines.tsv）	direct	ok
+# --- 网络守护（开机链依赖，必须成对）-------------------------------------------
+build/r7s/r7s_net_guard.sh	/user/r7s_net_guard.sh	deploy	WiFi 守护：**唯一在建链的进程**（v6.20 起支持「深睡保持闸门」：睡眠期**故意不重建链路** ⇒ 网络全程断着；v6.21 修「闸门从来没生效过」—— busybox `read` 无换行时返回 1 ⇒ 旧写法每次都判成无效 + 「刚睡醒」改成 180 s 时间窗口）	direct	ok
+build/r7s/r7s_net_rollback.sh	/user/r7s_net_rollback.sh	deploy	装机回滚看门狗（guard 换新版时的保险；⚠ **必须在换文件 + kill 旧实例之后才起**，否则它首轮撞见还健康的旧 guard 会立刻退出）	direct	ok
+build/r7s/r7s_guard_watchdog.sh	/user/r7s_guard_watchdog.sh	deploy	**运行时**看门狗：guard 卡死（status 的 mtime 超 180 s 不刷新）且链路已断 ⇒ 杀掉 ⇒ wrapper 的监督循环重拉 ⇒ 自愈能力恢复（2026-11-17 隔夜僵尸的直接对策；**必须与 guard 成对下发** —— guard 启动时拉它）。2026-11-18 加两处：**睡醒判别**（uptime 跳变 ⇒ 不把「status 很旧」当卡死，否则会误杀 guard）+ **锁语义**（锁被占用时等待接管；释放时只删自己那一份）	direct	ok
+build/r7s/r7s_wake_forensics.sh	/user/r7s_wake_forensics.sh	probe	**唤醒取证助手 v7**：uptime 跳变 ⇒ 睡过 ⇒ 唤醒后 ≤5 s 落盘 dmesg 全文/唤醒源/RTC/厂商配置/端口日志（dmesg 环形缓冲只有 442 行且 eMMC 每秒刷一条 RTO ⇒ 只撑 ~7 min ⇒ 事后看就滚掉了）。⭐ v7 加**唤醒源「看见名字」探针**：`/sys/kernel/debug/wakeup_sources` + `/proc/interrupts` + 内核的 `Last active Wakeup Source`（给 bit 23 = `0x800000` 取名 ⇒ 设备自醒那条路）。guard 启动时拉它 ⇒ 重启后仍在。⛔ 只读设备、只写 /tmp ⇒ 不影响挂起与网络；**绝不碰** `r7s_suspend_confirm`（会推迟入睡最多 1 h）与 `/sys/power/wakeup_count`（本机永久阻塞）	direct	ok
+build/r7s/r7s_time_sync.sh	/user/r7s_time_sync.sh	deploy	校时（guard 在 guard 里调 /user/r7s_time_sync.sh）	direct	ok
+# --- 引导链（改 /opt ⇒ 需 remount,rw；改完必须重启才生效）----------------------
+# ⚠️ 2026-12-08 起是**两个文件**：/opt 里放引导壳，逻辑本体在 /user。
+#    引导壳 = 先 exec /user 里的 wrapper；wrapper 缺失/为空/解析不过时，
+#    壳自己起 telnetd ＋ guard ⇒ 设备仍然可达（telnet 是网络服务，没 wlan0 连不上）。
+build/r7s/startqpe-shim.sh	/opt/script/startqpe	deploy	开机引导壳（先 exec /user 里的 wrapper；wrapper 坏了就自己起 telnetd ＋ guard）	direct	ok
+build/r7s/startqpe-wrapper.sh	/user/r7s_startqpe.sh	deploy	开机逻辑本体：telnet 2323 后门 ＋ WiFi 守护 ＋ 开机选择器（由 shim 调用）	direct	ok
+build/r7s/r7s_login.sh	/user/r7s_login.sh	deploy	后门口令校验（busybox telnetd 的 login 程序）—— **只在设备上存在 /user/r7s_backdoor.pass 时才被使用**；没有该文件则 wrapper 保持原来的无口令模式	direct	ok
+（原厂备份）	/opt/script/startqpe.bak	deploy	回退件（字节覆盖用，**不删**；首次装机＝原厂脚本，之后＝上一版引导文件）	direct	ok
+# --- 原厂入口（可选，让 Qtopia 里多一个 KOReader 图标）--------------------------
+build/r7s/koreader-port/r7s-stock-entry-patch.sh	(执行器)	deploy	写 /user/r7s_ko_entry.sh + /opt/.../bin/r7skoreader + zlsapplnk*.conf + 图标	exec	ok
+build/r7s/koreader-port/r7s_ko_switch.sh	/user/r7s_ko_switch.sh	deploy	stock entry 的依赖（stop-painters / restore-painters）	direct	ok
+（无源文件）	/opt/script/koreader.sh	?	厂商自带 KOReader 加载器（libkoreader.so 用 QProcess 拉起它）—— 仓库里**没有**它的改写源	2026-11-04 实测：设备上是**原厂原版未改**（2089 B，md5 2670b17c）⇒ 入口走新 app id `r7skoreader`，此路不用装	?	resolved
+# --- 探针（不参与开机链，可不装）-----------------------------------------------
+build/r7s/r7s_coldboot_probe.sh	/user/r7s_coldboot_probe.sh	probe	wrapper 会自动拉起（冷启动自证）	direct	ok
+build/r7s/r7s_idle_watch.sh	/user/r7s_idle_watch.sh	probe	guard 的 WATCH_SH	direct	ok
+build/r7s/r7s_pwr_probe.sh	/user/r7s_pwr_probe.sh	probe	功耗取样	direct	ok
+build/r7s/r7s_sleep_watch.sh	/user/r7s_sleep_watch.sh	probe	挂起观察	direct	ok
+# --- 标记文件（开关/状态，缺了就是「关」）--------------------------------------
+（内容）	/user/r7s_grab_input	marker	输入独占开关：存在=开（KOReader 自己抓 event 节点）	direct	ok
+（内容 on/off）	/user/r7s_suspend	marker	**空闲自动挂起总开关**（不缓存 ⇒ 运行时即生效；调试防睡就写 off）	direct	ok
+（内容 on/off）	/user/r7s_deepsleep	marker	**深睡**开关（断网睡到人按键/触摸醒；不缓存）	direct	ok
+（分钟数）	/user/r7s_deepsleep_minutes	marker	深睡的**兜底闹钟时长**（默认 1440 = 24 h；跨月会丢日期 ⇒ 别超过 28 天）	direct	ok
+（秒数）	/user/r7s_suspend_confirm	marker	「离开后多久真睡下去」的二次确认窗口（上限 3600；**每次武装时现读**）	direct	ok
+（内容）	/user/r7s_wave_policy	marker	清墨波形档位（1=clear）	direct	ok
+（内容）	/user/r7s_ko_entry.mode	marker	stock entry 模式（probe/real）	direct	ok
+（计数）	/user/r7s_ko_reboot_count	marker	卡死重启计数（持久）	runtime	ok
