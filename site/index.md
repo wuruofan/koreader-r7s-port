@@ -9,8 +9,14 @@ layout: default
 > 只想要命令 ⇒ 看 [README](https://github.com/wuruofan/koreader-r7s-port#快速开始新用户看这里)。
 
 <div class="notice">
-<strong>全程约 30–40 分钟，其中两次要人在设备旁边。</strong>
+<strong>全程约 30–45 分钟，其中两次要人在设备旁边。</strong>
 装完这台设备会：开机自动联网、开机自动进 KOReader。
+</div>
+
+<div class="notice warn">
+<strong>先把风险说清楚：</strong>这条路会替换设备的开机引导文件。换坏了，设备开机
+<b>既没有网络也没有界面</b>，而 USB 口只能当 U 盘用，给不了命令行 ⇒ 只能有人到设备
+跟前处理。第 2 步的快照就是为这一步准备的安全网，<b>别跳</b>。
 </div>
 
 ## 准备
@@ -43,12 +49,34 @@ layout: default
 
 ---
 
-## 第 2 步 · 在电脑上：跑一条命令
+## 第 2 步 · 在电脑上：先拍一张快照（10 秒）
 
 ```bash
+# 克隆下来就为这一步（只读，不改设备上的任何东西）
 git clone https://github.com/wuruofan/koreader-r7s-port.git
 cd koreader-r7s-port
+python3 tools/r7s_backup.py --host <刚才记下的IP> --backend http
+```
 
+它做三件事：读一遍设备状态；把原厂那个 6 KB 的引导文件拷下来；写一份 `manifest.txt`
+（里面有实测 md5 和**万一设备起不来时怎么放回去**的命令）。
+
+<div class="notice warn">
+<strong>为什么必须排在建机前面：</strong>
+下一步会替换 <code>/opt/script/startqpe</code> —— 那是开机脚本的最后一行，
+也是唯一会启动 telnetd 的文件。它坏了，设备开机既没网络也没界面，而 USB 口
+只能当 U 盘用，给不了命令行 ⇒ 只能有人到设备跟前。<b>这份快照请留在电脑上</b>：
+设备起不来的时候，恰好就是你读不到设备里东西的时候。
+</div>
+
+**做完了长什么样**：屏幕上打印一段 `state: factory`（或 `modified`，说明这台机器
+以前被改过），当前目录多出 `r7s-backup-<日期>/`。
+
+---
+
+## 第 3 步 · 在电脑上：跑一条命令
+
+```bash
 # ① 建议：先写好维护通道的口令（文件内容就是口令本身）
 printf '%s' '你的口令' > /tmp/r7s.pass && chmod 600 /tmp/r7s.pass
 
@@ -84,7 +112,7 @@ python3 tools/r7s_install.py --stock --host <刚才记下的IP> --takeover \
 
 ---
 
-## 第 3 步 · 在设备上：重启
+## 第 4 步 · 在设备上：重启
 
 **这一步也必须人做。**
 
@@ -101,7 +129,7 @@ python3 tools/r7s_install.py --stock --host <刚才记下的IP> --takeover \
 
 ---
 
-## 第 4 步 · 验收（四条判据）
+## 第 5 步 · 验收（四条判据）
 
 前三条机器就能判，第四条要人眼。
 
@@ -126,12 +154,12 @@ python3 tools/r7s_shell.py --exec 'tail -3 /user/r7s_coldboot.log'
 
 ---
 
-## 第 5 步 · 安全收尾（**别跳过**）
+## 第 6 步 · 安全收尾（**别跳过**）
 
 | 事项 | 怎么做 |
 |---|---|
 | **关掉「WiFi 传输」** | 在原厂界面里关掉它 —— 原厂的 FTP / HTTP **无认证**，同网段任何设备都能读写你的阅读器（只有设备**进原厂界面**时才有这个面；进 KOReader 就不启动） |
-| **2323 的口令** | 第 2 步带了 `--backdoor-pass-file` 就**跳过这行**；否则在设备上建 `/user/r7s_backdoor.pass` ⇒ **下次重启生效** |
+| **2323 的口令** | 第 3 步带了 `--backdoor-pass-file` 就**跳过这行**；否则在设备上建 `/user/r7s_backdoor.pass` ⇒ **下次重启生效** |
 | **或者干脆关掉 2323** | `touch /user/r7s_boot_telnet_off` ⇒ 下次重启后这端口根本不存在 |
 
 > 2323 **默认没有口令** = 一个 root shell。它只在你的 WiFi 网段内可达，

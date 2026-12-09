@@ -212,6 +212,8 @@ def build_gates():
              [py, "tools/r7s_http_backend_test.py"]),
         Gate("find-test", "设备发现机制的离线单测（型号识别 / 占位符 MAC）",
              [py, "tools/r7s_find_test.py"]),
+        Gate("backup-test", "引导位快照与恢复配方的离线单测（不误删合并视图）",
+             [py, "tools/r7s_backup_test.py"]),
         Gate("pages-check", "GitHub Pages 站点检查（四件套 / front matter / 链接）",
              [py, "tools/r7s_pages_check.py"]),
         Gate("boot-sim", "引导链离线模拟（wrapper 原文 + 顺序不变量）",

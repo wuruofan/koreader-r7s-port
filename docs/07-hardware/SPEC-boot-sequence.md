@@ -17,9 +17,9 @@
 | 项 | 值 |
 |---|---|
 | 设备落点（**2026-12-08 起，两段式**） | `/opt/script/startqpe` = **引导壳 shim**（当前 `24427acc…`，5524 B）；`/user/r7s_startqpe.sh` = **wrapper 本体**（`65cc24ff…`，15998 B） |
-| 原厂脚本 | `/opt/script/startqpe_guowen_v6`（**我们不动它**） |
-| `/opt` 挂载 | **ro** ⇒ 写入必须 `mount -o remount,rw /opt` → 写 → `mount -o remount,ro /opt` |
-| 回退 | **不要 `rm`** —— 删除会在 upper 造 whiteout，把原厂 startqpe 从 merge 视图里彻底抹掉（本项目已踩过）。**用备份字节覆盖 + md5 校验** |
+| 原厂脚本 | `/opt/script/startqpe` 在只读层（`/opt_orig/script/`）里是一个**软链** → `startqpe_guowen_v6`（`77a8bc13…`，6193 B，**我们不动它**）。我们的安装只在可写层 `/overlay/system/script/startqpe` 盖一个同名普通文件把它遮住 |
+| `/opt` 挂载 | `overlay ro,lowerdir=/opt_orig,upperdir=/overlay/system,workdir=/overlay/system_work` ⇒ 写入必须 `mount -o remount,rw /opt` → 写 → `mount -o remount,ro /opt`（`/overlay` 本身是 rw，所以「删可写层那份」不需要 remount） |
+| 回退（两种，别混） | ① **改回上一版**：用备份字节**覆盖** + md5 校验（不涉及删）。② **恢复原厂**：删**可写层**那一份 `rm /overlay/system/script/startqpe` + 重启 ⇒ 只读层的软链重新露出。<br>⛔ **绝不要 `rm /opt/script/startqpe`**（走 merge 视图）：那是在可写层造 whiteout，把原厂文件**继续遮住**，设备照样起不来（T-59；本项目已踩过） |
 | 回退位 | `/opt/script/startqpe.bak` = **上一版引导文件**（实测 `781682c4…` = 上一版 shim，2026-12-08 21:35 换 shim 时写入）。⚠️ **不是原厂件**：原厂件是 `/opt/script/startqpe_guowen_v6`，**原地未动**；更早的完整 wrapper（`1287940f…`）在 git `dff5695` 里 |
 | 备份放哪 | `/user`（**不要往 `/opt` 里堆**）。⚠️ `.bak` **只留一代**（每次 takeover 覆盖它）⇒ 再往前一代由 `takeover()` 自动挪到 **`/user/r7s_startqpe.bak`**（见 `tools/r7s_install.py` 的 `takeover()`） |
 | 日志 | `/user/r7s_boot.log`（wrapper 的 `MARK`；shim 也往这里写引导壳那一行） |

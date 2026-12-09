@@ -14,7 +14,7 @@
 | 一台国文 R7s（`epd78a`） | 4 GB 空间放 KOReader |
 | 一台能跑 **Python 3.8+** 的电脑 | 装机脚本跑在电脑上。**装机与验收不需要任何第三方库**；只有 §7 的方向校准 / 几何断言要 `pip install pillow numpy` |
 | 设备的 WiFi 与电脑**在同一网段** | 装机全程走 WiFi（**不依赖 USB**：这台机器的 USB 只编了 mass storage + MTP，给不了任何命令通道） |
-| 大约 30–40 分钟 | 大部分是等下载 |
+| 大约 30–45 分钟 | 大部分是等下载 |
 | **两次要人在设备旁边** | ① 开机后连 WiFi + 开「WiFi 传输」；② 装机完重启那一下 |
 
 ---
@@ -118,6 +118,61 @@ curl -F 'files[]=@/tmp/x;filename=x$(id).txt' http://<设备IP>/uploadfile
 
 ---
 
+## 3.5 装机前：给原厂引导位拍一张快照（10 秒，只读）
+
+`--takeover` 要替换的是 `/opt/script/startqpe` —— 它是 `/etc/init.d/rcS` 的**最后一行**，
+也是这台机器上**唯一会启动 `telnetd` 的文件**。这个文件一旦没写好，开机既没有网络、
+也没有界面；而 USB 口只编了 mass storage + MTP（给不了命令通道）⇒ 只能人到设备跟前。
+
+所以在写它之前，先把「它原来长什么样、怎么放回去」记录下来：
+
+```bash
+python3 tools/r7s_backup.py --host <设备IP> --backend http
+# 已经装过（2323 通了）的设备去掉 --backend http
+```
+
+它**不碰引导位**，只做三件事：
+
+1. 读状态（overlay 挂载、原厂引导文件、当前引导位、回退位、守护壳的 md5、分区表）；
+2. 把原厂那个 6 KB 的引导文件拷一份到 `/user/r7s_backup/`，再拉回电脑；
+3. 写 `manifest.txt` —— 含实测 md5 和**一段可以直接粘的恢复命令**。
+
+产物在当前目录的 `r7s-backup-<日期>/`。**请把它留在电脑上**：设备起不来的时候，
+恰好就是你读不到设备里任何东西的时候。
+
+`state:` 会是三种之一：
+
+| state | 含义 | 该怎么办 |
+|---|---|---|
+| `factory` | 引导位还是原厂文件 | 正常的新装机起点，放心往下走 |
+| `modified` | 已经被改过（装过本项目，或二手机） | 也能装，但先看清 `manifest.txt` 里的回退位是谁 |
+| `unknown` | 读不到 `/opt_orig/script/startqpe` | 这台机器的固件和本项目测量的不一样 —— **别把这份快照当回滚计划** |
+
+### 为什么「删一个文件」就等于恢复原厂
+
+这是实测出来的机制（2026-12-09，本机 `/proc/mounts` 与 `/proc/partitions`）：
+
+- `/opt` 是**只读 overlay**：`lowerdir=/opt_orig`（在 p5 上，工厂镜像）、
+  `upperdir=/overlay/system`（在 p10 上，可写）；
+- 原厂 `/opt/script/startqpe` 是一个**软链** → `startqpe_guowen_v6`，躺在只读层里 ⇒
+  我们的安装**改不到它**，只会在可写层盖一个同名文件把它遮住；
+- ⇒ 想回到原厂，删掉**可写层那一份**再重启：
+
+  ```sh
+  rm /overlay/system/script/startqpe    # /overlay 本来就是 rw，不用 remount
+  sync; reboot
+  ```
+
+- ⛔ **不要** `rm /opt/script/startqpe`：那是**通过 overlay 删**，会在可写层留下一个
+  whiteout，继续遮住只读层的原厂文件 —— 设备照样起不来，而且看起来像「文件没了」。
+
+> 想要「连分区本身坏了也兜住」，那得整分区镜像：
+> `dd if=/dev/mmcblk0p10 of=/user/overlay.bak.img bs=1M`（512 MB），
+> 而且只有在你能走 USB 刷机（FEL / B300）把它写回去时才有意义 —— 属于进阶操作，
+> 本工具不代劳。普通装机不需要它：**引导位本身就在只读层，删掉可写层那份就回来了。**
+
+---
+
 ## 4. 装机（一条命令）
 
 ```bash
@@ -142,7 +197,7 @@ python3 tools/r7s_install.py --host <设备IP> --takeover \
 
 | 阶段 | 做什么 |
 |---|---|
-| 0 | 备份要动的文件 → 官方 KOReader 包不在仓库里（AGENTS.md §1），所以**先自动打包**（下载 + 核对 sha256 + 裁剪），再打成**一个 tar 包**推给设备解开 |
+| 0 | 备份要动的文件 → 官方 KOReader 包不在仓库里（见 `build/r7s/README.md`），所以**先自动打包**（下载 + 核对 sha256 + 裁剪），再打成**一个 tar 包**推给设备解开 |
 | 1 | 下载微信读书插件（版本与摘要钉在 `build/r7s/baselines.tsv`），随暂存目录一起推过去 |
 | 2 | 跑 `apply.sh` 应用设备适配（幂等，可重复跑） |
 | 3 | 装开机链文件（WiFi 守护 + 两个看门狗） |
@@ -384,6 +439,17 @@ R7S_HOST=<设备IP> python3 tools/r7s_verify.py calib   # 四向各刷一次并�
   busybox** 跑一遍 `sh -n`，所以这一格概率极低；但真遇上时要说清楚：
   **原厂机上那时没有第二条命令通道**（telnet 由引导链起，厂商网页要原厂界面
   才起来）⇒ 只能人工处理。这一条不粉饰。
+- 真到这一步，**如果你还有别的通道**（串口，或者能走 USB 刷机），按装机前那张
+  快照（§3.5）里的命令把原厂引导位放回去：
+
+  ```sh
+  rm /overlay/system/script/startqpe   # 删可写层那份，露出只读层的原厂软链
+  sync; reboot
+  ```
+
+  ⛔ 别写成 `rm /opt/script/startqpe` —— 那是通过 overlay 删，会留下 whiteout
+  继续遮住原厂文件。**如果当初没跑 §3.5、现在又没有第二条通道，那就真的只剩
+  拆机了。**
 
 ---
 

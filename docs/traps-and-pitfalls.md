@@ -77,6 +77,7 @@
 | T-56 | 设备 telnetd 绑在 **IPv6 通配地址** | `/proc/net/tcp` 只有表头 ⇒ 换 `netstat -lnt` / 外部 `nc -z` | 设备行为 |
 | T-57 | `ps \| grep -c` 数的是**行** | 同一分钟读出 4 和 2 ⇒ 看 pid，不看计数 | 设备行为 |
 | T-58 | 「失败是良性的吗」**不能匹配错误文本** | 设备自己就会打出 `No such file or directory` ⇒ 判**设备状态** | 工具链 |
+| T-59 | 恢复 `/opt/script/startqpe` 要删**可写层**那份 | 删 `/opt/...`（走 overlay）会留 whiteout，继续遮住原厂文件 | 文件系统 |
 
 ---
 
@@ -907,6 +908,41 @@
   `md5sum: … No such file or directory`）：修复前打印「disappeared」并继续写引导位；
   修复后 `could not back up the previous boot file -- refusing to install`，
   且最后一条命令是 `remount,ro`（`/opt` 回只读）。单测 49 项全过。
+- **首记**：2026-12-09。
+
+---
+
+### T-59 恢复 `/opt/script/startqpe` 要删**可写层**那一份 —— 删 `/opt/...` 会留下 whiteout
+
+- **现象**：设备装完引导壳后，想把引导位换回原厂。按直觉执行
+  `rm /opt/script/startqpe` 再重启 ⇒ **设备仍然起不来**，而且 `ls -l /opt/script/`
+  里连 `startqpe` 都不见了（看起来像「文件被删干净了」）。
+- **根因**：`/opt` 是**只读 overlay**：
+  `overlay /opt overlay ro,lowerdir=/opt_orig,upperdir=/overlay/system,workdir=/overlay/system_work`。
+  原厂 `/opt/script/startqpe` 是只读层里的一个**软链**（→ `startqpe_guowen_v6`，
+  md5 `77a8bc13dfec138cea1088c71df6cd31`，6193 B）；我们的安装只在可写层
+  `/overlay/system/script/startqpe` 盖了一个同名**普通文件**（md5 `24427acc…`，5524 B）。
+  **通过 `/opt` 删** = 在可写层**创建一个 whiteout**（`c 0,0`），它的语义正是
+  「这里什么都没有」⇒ 只读层那份**继续被遮住**，合并视图里查不到它。
+- **判据**：想看真实原始状态，**绕开合并视图**，直接读两层：
+  `ls -l /overlay/system/script/startqpe`（可写层，我们的文件在不在）与
+  `md5sum /opt_orig/script/startqpe`（只读层，原厂文件在不在、是什么）。
+  两者都在 ⇒ 当前生效的是可写层那份。
+- **处置**：恢复原厂 = 删**可写层那一份**（`/overlay` 本来就是 `rw`，**不需要**
+  `remount,rw /opt`）：
+  ```sh
+  rm /overlay/system/script/startqpe
+  sync; reboot
+  ```
+  重启后 `ls -l /opt/script/startqpe` 应重新变回软链、md5 = `77a8bc13…`。
+  ⇒ 同理，**引导位本身不需要备份镜像**：它躺在只读层，装机器写不到它。
+  这也是 `tools/r7s_backup.py` 只做「快照 + 恢复配方」而不抄 488 MB 分区的原因。
+- **证据**：2026-12-09 真机只读核对 —— `/proc/mounts` 的 overlay 参数、
+  `/opt_orig/script/startqpe -> startqpe_guowen_v6`（`md5sum` 得 `77a8bc13…`，
+  `wc -c` = 6193）、`/overlay/system/script/startqpe` = 5524 B / `24427acc…` /
+  mtime `Dec 8 21:35`、合并视图 `/opt/script/startqpe` 同为 `24427acc…`。
+  ⚠️ 「删可写层后只读层会重新露出来」是 overlayfs 的语义，**本轮没有在真机上
+  删除验证**（那是动引导位）；上机恢复时按处置里的 md5 判据验收。
 - **首记**：2026-12-09。
 
 ---
