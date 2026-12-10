@@ -1302,6 +1302,59 @@ link_reachable() { have_link; }
 #   真断链的判据是 L1：carrier 掉了、IP 没了、默认路由没了 —— 这三条不会骗人。
 healthy() { link_structured; }
 
+# ---------------------------------------------------------------------------
+# 跨重启链路熔断：健康事实（spec: docs/plans/2026-12-09-cross-reboot-link-fuse-spec.md）
+# ---------------------------------------------------------------------------
+#   这个 guard 只做一件事：**把「本次开机的链路事实」落盘**，给 wrapper 读。
+#   它不决定要不要进保命模式（那是 wrapper 的判定）⇒ 两边不会打架。
+#
+#   文件：/user/r7s_link_ok = <boot_id> <link_seen> <ok> <healthy_since_uptime>
+#     link_seen   = 本次开机**建起过链**（healthy 过至少一次）
+#     ok          = 连续 healthy ≥ FUSE_OK_HOLD 秒（= 本次开机真的稳住了）
+#     healthy_since = 第一次 healthy 的 uptime（**持久化** ⇒ guard 被重启不丢进度）
+#
+#   为什么 healthy_since 要落盘：guard 会被监督链退避重起、也会被
+#   r7s_guard_watchdog.sh 杀掉重启 ⇒ 只放在内存里的话，「连续 120 s」在抖动环境里
+#   永远攒不满 ⇒ 熔断永远等不到 ok。
+#
+#   为什么只在状态**变化**时写：`/user` 是正在变坏的卡（写一次 ≈1 s）⇒ 不能每轮写。
+#
+#   ⚠️ 默认关：开关文件不存在 ⇒ 本段完全不生效（不读、不写、零额外 I/O）。
+FUSE_SWITCH=/user/r7s_link_fuse_on
+FUSE_OKFILE=/user/r7s_link_ok
+FUSE_MARK=/user/r7s_life_mode
+FUSE_OK_HOLD=${R7S_FUSE_OK_HOLD:-120}     # 连续 healthy 多久算「这次开机真好了」（秒）
+
+fuse_healthy() {
+    [ -f "$FUSE_SWITCH" ] || return 0
+    _fb=$(cat /proc/sys/kernel/random/boot_id 2>/dev/null)
+    [ -n "$_fb" ] || return 0
+    _fu=$(up)
+    # healthy_since：优先用上一次落盘的那份（guard 重启后不重新计时）
+    if [ -z "${fuse_hs:-}" ]; then
+        if [ -f "$FUSE_OKFILE" ]; then
+            set -- $(cat "$FUSE_OKFILE" 2>/dev/null)
+            if [ $# -ge 4 ] && [ "$1" = "$_fb" ]; then fuse_hs=$4; fi
+        fi
+        [ -n "${fuse_hs:-}" ] || fuse_hs=$_fu
+    fi
+    _fok=0
+    [ $(( _fu - fuse_hs )) -ge "$FUSE_OK_HOLD" ] && _fok=1
+    # 只在变化时写
+    if [ "${fuse_written:-}" != "$_fb:1:$_fok:$fuse_hs" ]; then
+        printf '%s 1 %s %s\n' "$_fb" "$_fok" "$fuse_hs" >"$FUSE_OKFILE.tmp" 2>/dev/null || return 0
+        mv -f "$FUSE_OKFILE.tmp" "$FUSE_OKFILE" 2>/dev/null || return 0
+        fuse_written="$_fb:1:$_fok:$fuse_hs"
+        log "fuse: link_seen=1 ok=$_fok (healthy since ${fuse_hs}s, uptime ${_fu}s)"
+    fi
+    # 达成 ok ⇒ 本次开机不再是保命模式 ⇒ 删标记（wrapper 的等待循环会看到它消失）
+    if [ "$_fok" = "1" ] && [ -f "$FUSE_MARK" ]; then
+        rm -f "$FUSE_MARK" 2>/dev/null
+        log "fuse: link healthy for ${FUSE_OK_HOLD}s -> life mode marker removed (normal path returns on the next boot)"
+    fi
+    return 0
+}
+
 # 真的需要动手修吗？
 #   **不需要单独这个函数** —— v6.2 的减熵结论：
 #   `healthy()` = L1，而主循环是"healthy 就 continue，否则走重建"。
@@ -2235,6 +2288,10 @@ while true; do
         #   这是让位窗口的第一道闸：开机首次（从未 healthy 过）⇒ 立即接管，
         #   不等待 ⇒ 冷启动的 up=≤25s 才不会退化成 up=85s（spec §5.1 指标 1/2）。
         boot_link_built=1
+
+        # 跨重启熔断：把「本次开机建过链 / 稳住了」落盘，给 wrapper 读。
+        # 放在 healthy 分支里 ⇒ 判据与 healthy() 完全同一个定义（L1），不引入第二套。
+        fuse_healthy
 
         # v6.18：墙钟校准（网络依赖）。
         #   放在 healthy 分支 ⇒ 只有链路真的通时才可能校时（校时源在公网）。

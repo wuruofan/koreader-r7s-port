@@ -29,14 +29,17 @@
 | 步 | 做什么 | 失败会怎样 | 行号 |
 |---|---|---|---|
 | 0 | 往 `r7s_boot.log` 写 `wrapper start uptime=…` | 无 | `:11` |
-| **1** | **起 telnetd 2323 后门**（`setsid` + 自带守护循环） | **生命通道没了 ⇒ 只能人到设备前物理重启** | `:14` |
-| 1b | 起冷启动探针（每 5 s 记 up/wlan0/ip/supp/qpe/guard） | 只是少了观测，不致命 | `:20` |
-| **2** | **起 WiFi 守护** `r7s_net_guard.sh`（外套退避重启循环 1→2→4…→300 s 封顶） | 退化成兜底分支（一次性建链，**之后无人修**） | `:39` |
-| 2b | 掐掉开机进度条（**只掐进 KOReader 的两条路**） | KOReader 首帧后留一条黑杠 | `:112` |
-| **3** | **开机选择器**（五道闸 / 三条分支） | 五道闸任何一道都能独立回原厂 | `:145` |
-| 4 | 清 KOReader 卡死重启计数 `/user/r7s_ko_reboot_count` | 熔断计数只增不减 ⇒ 3 次后永久熔断 | `:209` |
-| **4b** | **扫掉还活着的孤儿 KOReader**（`exec` 原厂之前） | 孤儿会一直读触摸节点 ⇒ 原厂和 KOReader 同时响应 | `:226` |
-| **5** | **`exec /opt/script/startqpe_guowen_v6`** | —— | `:238` |
+| **1** | **起 telnetd 2323 后门**（`setsid` + 自带守护循环） | **生命通道没了 ⇒ 只能人到设备前物理重启** | `:29` |
+| 1b | 起冷启动探针（每 5 s 记 up/wlan0/ip/supp/qpe/guard） | 只是少了观测，不致命 | `:37` |
+| 1c | **起 USB 文件通道**（MTP responder，根 = `/user`；开关 `/user/r7s_mtp_off`） | 只是少一条人工救援通道，别的都不受影响 | `:41` |
+| 1d | **跨重启熔断：判定**（**只读**；默认关 ⇒ 开关文件不存在时完全不生效） | 读不出 ⇒ 当作没有历史 ⇒ **不进保命模式** | `:82` |
+| **2** | **起 WiFi 守护** `r7s_net_guard.sh`（外套退避重启循环 1→2→4…→300 s 封顶） | 退化成兜底分支（一次性建链，**之后无人修**） | `:184` |
+| 2c | **跨重启熔断：写账 + 保命模式**（**guard 已起 ⇒ 写卡再慢也不推迟建链**） | 写不进 ⇒ 计数不前进（功能退化，**通道不受影响**） | `:200` |
+| 2b | 掐掉开机进度条（**只掐进 KOReader 的两条路**） | KOReader 首帧后留一条黑杠 | `:296` |
+| **3** | **开机选择器**（五道闸 / 三条分支） | 五道闸任何一道都能独立回原厂 | `:337` |
+| 4 | 清 KOReader 卡死重启计数 `/user/r7s_ko_reboot_count` | 熔断计数只增不减 ⇒ 3 次后永久熔断 | `:419` |
+| **4b** | **扫掉还活着的孤儿 KOReader**（`exec` 原厂之前） | 孤儿会一直读触摸节点 ⇒ 原厂和 KOReader 同时响应 | `:436` |
+| **5** | **`exec /opt/script/startqpe_guowen_v6`** | —— | `:448` |
 
 ### 2.1 为什么 telnetd 必须是第一件事
 
@@ -102,6 +105,19 @@ wrapper 只管得住**自己拉起**的那一个 KOReader。手动起的（telne
 3. **选择器路径与「记住 koreader」路径的 guard 模式不同**（§2.2），改一处要同时看另一处。
 4. **KOReader 与 Qtopia 不能同时活着。** 两边同时在 = 两个 `event3` 读者 + 两个画屏者（`SPEC-device-facts.md` §7.4）。
 5. **`/opt` 里不要 `rm`，只覆盖。** whiteout 是不可逆的。
+6. **熔断判定与 guard 模式必须原子。** 保命模式 = `--no-qpe` ＋ **绝不** `exec` 原厂；
+   两者由同一个变量决定 ⇒ 不会出现「guard 抢着建链、原厂之后起来拆链」的组合
+   （2026-10-18 掉线的形状）。
+7. **熔断默认关。** `/user/r7s_link_fuse_on` 不存在 ⇒ wrapper/guard 不读不写任何状态文件
+   ⇒ 行为与加这个特性之前**逐字节一致**。
+8. **熔断的写账在 guard 起来之后。** `/user` 是在变坏的卡（写一次 ≈1 s）⇒ 写卡不许挡住建链
+   （对 `up=21 s` 基线的影响必须是 **0**）。
+9. **USB 文件通道（MTP responder）必须在每次开机都起来。** 这台机器的 USB 内核只编了
+   mass storage + MTP（**没有** RNDIS/NCM/ACM/HID）⇒ USB 给不了命令通道 ⇒ USB 的唯一
+   价值是「人能改 `/user` 里的文件」，而 `/user` 里装着全部开机逻辑。
+   厂商只在 **Qtopia 里**起它（udev → 通知 → 人在原厂界面点确认）⇒ KOReader 路径下
+   它压根不在（实测 `pidof mtp-server` = none）⇒ **必须我们自己起**（只起 responder，
+   不起会重挂 gadget 的 `start_mtp.sh`）。
 
 ## 4. 改它的流程（**别凭推理**）
 
@@ -182,6 +198,15 @@ wrapper 只管得住**自己拉起**的那一个 KOReader。手动起的（telne
 3. **本次启动真写了日志** —— `/user/r7s_boot.log` 的时间戳必须覆盖本次 uptime，且**开头两行**是 `startqpe shim: exec /user/r7s_startqpe.sh` ＋ `wrapper start uptime=…`。⚠️ **uptime 很小而日志没更新 = 跑的还是旧文件**，这是最容易被漏掉的失败形态；
 4. **没有 RESCUE 行** —— 日志里出现 `startqpe shim: … RESCUE mode` ⇒ wrapper 没跑起来（虽然设备仍可达），必须查；
 5. **立刻重做 p10 备份** —— `/overlay` 是 rw，改动之后旧备份不再代表现状。
+   ⚠️ **p10 镜像不含 `/user`** ⇒ wrapper / guard / 熔断状态文件都**不在备份范围内**
+   ⇒ 回退靠 git + 设备上的旧副本，别以为刷了 p10 就等于存了档；
+6. **熔断关着时行为不变（默认）** —— `/user/r7s_boot.log` 里**没有** `fuse:` 行，
+   `/user` 里**没有** `r7s_link_fail.n` / `r7s_link_ok` / `r7s_life_mode`；
+7. **熔断开着时的行序** —— 日志里 `net guard started` 必须**在** `fuse: streak=` **之前**
+   ⇒ 写账在 guard 之后 ⇒ 写卡拖不动建链（沙箱断言 I8 就是盯这条）。
+8. **USB 文件通道在** —— `/user/r7s_boot.log` 里有 `mtp responder started`
+   （或 `r7s_mtp_off` 已把它关掉 ⇒ 那时应有 `mtp responder DISABLED` 一行）。
+   ⚠ 这一条**每次开机都要查**：它平时不显眼，坏掉时才发现 = 救援通道没了。
 
 ### 5.1 2026-12-08 的实跑记录（两段式第一次上真机）
 

@@ -38,6 +38,129 @@ if [ -x /user/r7s_coldboot_probe.sh ]; then
   echo "[$(date)] coldboot probe v3 started" >>"$MARK" 2>&1
 fi
 
+# 1c) **常驻的 USB 文件通道**（MTP responder）
+#
+#     为什么这不是"多余的功能"：这台机器的 USB 内核只编了 mass storage + MTP，
+#     **RNDIS / NCM / ACM / OBEX / HID 全没编** ⇒ USB **永远给不了命令通道**
+#     ⇒ USB 的唯一价值就是「**人能改 /user 里的文件**」。
+#     而 /user 里装着我们**全部**的开机逻辑（wrapper / guard / 熔断状态文件）
+#     ⇒ 它是设备失联时唯一的「人」通道。
+#
+#     ⛔ 为什么必须**我们自己**起（而不是靠 Qtopia）：
+#       厂商的触发链是「插线 → udev(android_usb_connectable) → 通知 Qtopia →
+#       用户在 Qtopia 里点确认 → start_upan → start_mtp.sh → mtp-server」。
+#       而 KOReader 路径下 **Qtopia 根本不启动** ⇒ 这条链断在中间
+#       ⇒ 实测（2026-12-10）`pidof mtp-server` = none ⇒ **插上 USB 也只能看到空设备**。
+#       ⇒ 自己起 ⇒ 任何模式、任何故障态，插线就有文件通道。
+#
+#     只起 `start_mtp_server.sh`（responder），**不起** `start_mtp.sh`
+#     （后者会 `rm -rf` 再重挂 gadget function + 写 UDC ⇒ 一次 USB 重新枚举；
+#       而内核端本来就绑着 mtp.gs0、开机即绑 ⇒ 根本不需要）。
+#
+#     幂等：同一次开机只起一次（`/tmp` 标记；`/tmp` 是 tmpfs ⇒ 重启即失效）。
+#     失败只记一行日志 ⇒ 绝不影响 telnetd / guard / 开机链。
+#     开关：`/user/r7s_mtp_off` 存在 ⇒ 不起（公开仓用户可以关掉）。
+start_mtp_responder() {
+    if [ -f /user/r7s_mtp_off ]; then
+        echo "[$(date)] mtp responder DISABLED (/user/r7s_mtp_off)" >>"$MARK" 2>&1
+        return 0
+    fi
+    if [ -f /tmp/r7s_mtp_started ]; then
+        echo "[$(date)] mtp responder already started this boot -> left alone" >>"$MARK" 2>&1
+        return 0
+    fi
+    if [ ! -f /opt/script/start_mtp_server.sh ]; then
+        echo "[$(date)] mtp responder: /opt/script/start_mtp_server.sh MISSING -> no USB file channel" >>"$MARK" 2>&1
+        return 0
+    fi
+    touch /tmp/r7s_mtp_started 2>/dev/null
+    /usr/bin/setsid /bin/sh /opt/script/start_mtp_server.sh </dev/null >/dev/null 2>&1 &
+    echo "[$(date)] mtp responder started (USB file channel, MTP root = /user)" >>"$MARK" 2>&1
+}
+start_mtp_responder
+
+# 1d) 跨重启链路熔断：**判定**（只读，这一步一个字节都不写 /user）
+#
+#     设计见 docs/plans/2026-12-09-cross-reboot-link-fuse-spec.md（v2）。
+#
+#     为什么要它：现有四层机制（shim 兜底 / telnetd 自守护 / guard 退避重起 /
+#     ko_wedged 熔断）全是「本次开机内」的自愈 ⇒ 设备可以无限次重启、无限次失败，
+#     每次行为一模一样。本熔断给「连续失败」一个跨重启的记忆。
+#
+#     四条硬约束（改这段之前先看 spec §4.3）：
+#       ① **默认关**：`/user/r7s_link_fuse_on` 不存在 ⇒ 本段完全不生效
+#          （行为与加这段之前逐字节一致，也不写任何状态文件）。
+#       ② **只读**：判定阶段不写 `/user` —— 它是在变坏的卡（写一次 ≈1 s），
+#          而建链必须在 guard 起来之后 ⇒ **写账放到 step 2c（guard 之后）**，
+#          这样写卡再慢也不会推迟建链（对基线 up=21s 的影响 = 0 s）。
+#       ③ **判定与 guard 模式必须原子**：保命模式必须用 --no-qpe，且保命模式
+#          绝不 exec 原厂；两者由同一个 FUSE_DECISION 决定 ⇒ 不会出现
+#          「guard 抢着建链 + 原厂之后起来拆链」的组合（2026-10-18 掉线总根源）。
+#       ④ **失败方向偏向正常**：状态读不出/坏格式 ⇒ 当作没有历史 ⇒ **不进保命模式**。
+FUSE_SWITCH=/user/r7s_link_fuse_on
+FUSE_STATE=/user/r7s_link_fail.n
+FUSE_OKFILE=/user/r7s_link_ok
+FUSE_MARK=/user/r7s_life_mode
+FUSE_THRESHOLD=2                      # 连续 N 次没建起链 ⇒ 下一次开机进保命模式
+FUSE_LIFE_NO_NET=${R7S_FUSE_LIFE_NO_NET:-900}    # 一次都没建起链 ⇒ 到点交还原厂（秒）
+FUSE_LIFE_MAX=${R7S_FUSE_LIFE_MAX:-3600}         # 保命模式硬上限（秒）
+FUSE_DECISION=normal
+FUSE_STREAK=0
+FUSE_PREV_BID=""
+FUSE_CUR_BID=""
+FUSE_SUP_PID=""
+
+# 读 <streak> <boot_id>；坏格式 ⇒ streak=0（失败方向偏向正常）
+fuse_read_state() {
+    _fs=""
+    [ -f "$FUSE_STATE" ] && _fs=$(cat "$FUSE_STATE" 2>/dev/null)
+    set -- $_fs
+    if [ $# -lt 2 ]; then FUSE_STREAK=0; FUSE_PREV_BID=""; return 1; fi
+    case "$1" in ''|*[!0-9]*) FUSE_STREAK=0; FUSE_PREV_BID=""; return 1 ;; esac
+    FUSE_STREAK=$1
+    FUSE_PREV_BID=$2
+    return 0
+}
+
+# 上一次开机建没建起链？（ok 文件只认属于上一次 boot_id 的那一份）
+fuse_prev_link_seen() {
+    _pls=0
+    [ -f "$FUSE_OKFILE" ] || return 0
+    set -- $(cat "$FUSE_OKFILE" 2>/dev/null)
+    if [ $# -ge 2 ] && [ "$1" = "$FUSE_PREV_BID" ]; then _pls=$2; fi
+    case "$_pls" in 1) _pls=1 ;; *) _pls=0 ;; esac
+}
+
+# 本次开机建没建起链？
+fuse_cur_link_seen() {
+    _cls=0
+    [ -f "$FUSE_OKFILE" ] || return 0
+    set -- $(cat "$FUSE_OKFILE" 2>/dev/null)
+    if [ $# -ge 2 ] && [ "$1" = "$FUSE_CUR_BID" ]; then _cls=$2; fi
+    case "$_cls" in 1) _cls=1 ;; *) _cls=0 ;; esac
+}
+
+fuse_decide() {
+    FUSE_DECISION=normal
+    FUSE_STREAK=0
+    FUSE_PREV_BID=""
+    [ -f "$FUSE_SWITCH" ] || return 0
+    FUSE_CUR_BID=$(cat /proc/sys/kernel/random/boot_id 2>/dev/null)
+    if ! fuse_read_state; then
+        # 读不出 ⇒ 没有历史 ⇒ 不进保命模式（熔断是优化，不是生命通道）
+        return 0
+    fi
+    if [ "$FUSE_PREV_BID" != "$FUSE_CUR_BID" ]; then
+        # 新的一次开机：上一次建过链 ⇒ 不算失败；否则 +1
+        fuse_prev_link_seen
+        if [ "$_pls" = "1" ]; then FUSE_STREAK=0; else FUSE_STREAK=$((FUSE_STREAK + 1)); fi
+    fi
+    # 同一 boot_id（wrapper 被手工重跑）⇒ streak 不变 ⇒ 幂等
+    [ "$FUSE_STREAK" -ge "$FUSE_THRESHOLD" ] && FUSE_DECISION=life
+    return 0
+}
+fuse_decide
+
 # 2) WiFi 由守护接管（后台执行，绝不阻塞启动）
 #    守护自己不发明 wpa_supplicant 参数，一律走厂商 run_wpa_supplicant，
 #    并额外要求"能 ping 通网关"才算健康（详见 r7s_net_guard.sh 头部说明）。
@@ -70,7 +193,12 @@ if [ -x /user/r7s_net_guard.sh ]; then
   #   - 模式显式传给 guard：厂商路径 --expect-qpe（等 qpe + 让位）。
   #     选择器路径传 --no-qpe（否则空等 120+180s 才有网）——
   #     所以先按 marker 判断走哪条，marker 不存在时行为与旧版完全一致。
-  if [ -f /user/r7s_chooser_on ] && [ "$(cat /user/r7s_last_reader 2>/dev/null)" = "koreader" ]; then
+  if [ "$FUSE_DECISION" = life ]; then
+    # 保命模式：本次开机**不 exec 原厂** ⇒ Qtopia 不会起来 ⇒ guard 不必等它，直接接管。
+    # ⛔ 这一支与下面的「进保命模式」分支必须由同一个变量决定（见 1c 的约束③）：
+    #    出现「--no-qpe + 又 exec 原厂」＝ guard 抢链、原厂拆链 ⇒ telnet 断。
+    GUARD_MODE=--no-qpe
+  elif [ -f /user/r7s_chooser_on ] && [ "$(cat /user/r7s_last_reader 2>/dev/null)" = "koreader" ]; then
     # 记住的就是 KOReader ⇒ 本次开机不进 Qtopia ⇒ 立即接管，别空等。
     GUARD_MODE=--no-qpe
   else
@@ -93,6 +221,7 @@ if [ -x /user/r7s_net_guard.sh ]; then
       [ $b -gt 300 ] && b=300
     done
   ' _ "$GUARD_MODE" </dev/null >/dev/null 2>&1 &
+  FUSE_SUP_PID=$!
   echo "[$(date)] net guard started (supervised, $GUARD_MODE)" >>"$MARK" 2>&1
 else
   # 兜底：守护**缺失或不可执行**时用厂商脚本一次性拉起（只保证开机那一刻有网，
@@ -107,6 +236,115 @@ else
     echo "[$(date)] wifi fallback: $(ifconfig wlan0 2>/dev/null | grep 'inet addr')" >>"$MARK" 2>&1
   ) </dev/null >>"$MARK" 2>&1 &
   echo "[$(date)] net guard missing/not executable -> DEGRADED fallback (no supervision)" >>"$MARK" 2>&1
+fi
+
+# 2c) 跨重启链路熔断：**写账** + 保命模式（guard 已经起来 ⇒ 写卡再慢也不推迟建链）
+#
+#     设计见 docs/plans/2026-12-09-cross-reboot-link-fuse-spec.md §4.3–4.5。
+#     这里的三个动作各自独立、任何一个失败都不许挡住后面的步骤：
+#       ① 写账：把本次的 streak 落盘（**只有 wrapper 写这个文件 ⇒ 不需要锁**）
+#       ② 保命模式：只起 telnetd + guard + MTP，**不 exec 原厂、不进选择器**
+#       ③ 有界交还：到点还没链路 ⇒ 把设备交还给人（原厂界面 + MTP + 人工连 WiFi）
+fuse_account() {
+    [ -f "$FUSE_SWITCH" ] || return 0
+    [ -n "$FUSE_CUR_BID" ] || return 0
+    [ "$FUSE_PREV_BID" = "$FUSE_CUR_BID" ] && return 0     # 同一次开机 ⇒ 不重复记账
+    printf '%s %s\n' "$FUSE_STREAK" "$FUSE_CUR_BID" >"$FUSE_STATE.tmp" 2>/dev/null || return 0
+    mv -f "$FUSE_STATE.tmp" "$FUSE_STATE" 2>/dev/null || return 0
+    echo "[$(date)] fuse: streak=$FUSE_STREAK recorded (boot_id=$FUSE_CUR_BID)" >>"$MARK" 2>&1
+}
+
+# 保命模式里唯一的人工通道：MTP。
+#   内核端（mtp.gs0）开机就绑好了，但「主机看得见文件」靠的是**用户态** responder
+#   `mtp-server /user`（由 /opt/script/start_mtp_server.sh 起）⇒ 不 exec 原厂它就不会自己起来
+#   ⇒ 补这一条，否则「USB 改 /user」这条退路在保命模式里**根本不存在**。
+#
+#   2026-12-10 真机核实（脚本原文已拉回比对）：
+#     · 脚本内容 = export MTP_ROOT_DIR=/user + 一个 `if [ -f /config/usb_gadget/g1/os_desc/use ]`
+#       的门卫（该文件**存在** ⇒ 分支是活的）⇒ 里面 `killall -9 mtp-server; mtp-server $MTP_ROOT_DIR`。
+#     · `/bin/mtp-server` 是软链（→ /opt/image/opt/Qtopia/bin/mtp-server）⇒ **默认 PATH 就能解析**
+#       ⇒ **不需要 source run_env**（别学降级分支那套 . ./run_env，多余且会多一次 fork）。
+#     · `mtp-server` 在脚本里是**前台**跑的 ⇒ **setsid + & 是必须的**：
+#       wrapper 是 rcS 的最后一行，卡在这里＝开机链停在那（比不装还糟）。
+#     · ⛔ **不要调 `/opt/script/start_mtp.sh`**：它会 `rm -rf` 再重挂 gadget function + `mount -a`
+#       + 写 UDC ⇒ 那是一次 USB 重新枚举；内核端本来就好好的 ⇒ 不必要的风险。
+#
+#   ⚠ 现在这层是**常驻**的（step 1c 就起了，熔断之前）⇒ 保命模式里它多半已经在跑
+#   ⇒ 这里再调一次是幂等空操作；保留这一行是为了「万一 step 1c 那次没成功」还能补一次。
+fuse_start_mtp() {
+    start_mtp_responder
+    if [ -f /opt/script/start_mtp_server.sh ]; then
+        echo "[$(date)] life mode: USB file channel available (MTP root = /user -> USB can edit it)" >>"$MARK" 2>&1
+    else
+        echo "[$(date)] life mode: /opt/script/start_mtp_server.sh MISSING -> NO USB file channel in life mode" >>"$MARK" 2>&1
+    fi
+}
+
+# 交还前先停 guard：guard 是用 --no-qpe 起的 ⇒ 它抢的链会被后来的 Qtopia 当成
+# 「不是它建的」拆掉 ⇒ telnet 又断（2026-10-18 的机制）。停掉 ⇒ 原厂拿到干净的网络。
+#
+# ⚠️ 顺序：先等 guard 真的起来（它起来才会写 /var/run/r7s_net_guard.pid），
+#    再停监督链、再停 guard 本体。
+#    反过来（监督链刚 fork 出来、还没跑到 guard 就被杀）会留下一个「监督链没了、
+#    guard 也没起」的空档 —— 那种情况下设备既没有自愈、又要交给原厂 ⇒ 最糟。
+fuse_stop_guard() {
+    _wi=0
+    while [ $_wi -lt 5 ]; do
+        [ -f /var/run/r7s_net_guard.pid ] && break
+        sleep 1
+        _wi=$((_wi + 1))
+    done
+    [ -n "$FUSE_SUP_PID" ] && kill "$FUSE_SUP_PID" 2>/dev/null
+    _gp=""
+    [ -f /var/run/r7s_net_guard.pid ] && _gp=$(cat /var/run/r7s_net_guard.pid 2>/dev/null)
+    case "$_gp" in ''|*[!0-9]*) _gp="" ;; esac
+    [ -n "$_gp" ] && kill -9 "$_gp" 2>/dev/null
+    echo "[$(date)] life mode: guard stopped (supervisor=$FUSE_SUP_PID guard=$_gp waited=${_wi}s)" >>"$MARK" 2>&1
+}
+
+# 保命模式的等待与交还（spec §4.5）。
+#   退出条件一：guard 达成 ok ⇒ 它删掉标记 ⇒ 链路已恢复 ⇒ 结束（本次开机仍是最小模式，
+#              **下次开机**回正常路径；现在就 exec 原厂会有拆链风险）。
+#   退出条件二：一次都没建起链且超过 FUSE_LIFE_NO_NET，或超过硬上限 FUSE_LIFE_MAX
+#              ⇒ 交还：停 guard + 清零计数 + 删标记 + exec 原厂（人接管）。
+fuse_life_wait() {
+    while [ -f "$FUSE_MARK" ]; do
+        _fu=$(cut -d. -f1 /proc/uptime 2>/dev/null)
+        case "$_fu" in ''|*[!0-9]*) _fu=0 ;; esac
+        fuse_cur_link_seen
+        if [ "$_cls" = "1" ]; then
+            # 链路建起来了 ⇒ 不急，等 guard 攒满 ok（它会删标记）
+            [ "$_fu" -ge "$FUSE_LIFE_MAX" ] && break
+        else
+            # 一次都没建起来 ⇒ 到点就交还给人
+            [ "$_fu" -ge "$FUSE_LIFE_NO_NET" ] && break
+        fi
+        sleep 15
+    done
+    if [ -f "$FUSE_MARK" ]; then
+        # 先停 guard（日志先写「停掉了」），再写「交还」⇒ 日志的先后顺序就是事实的先后顺序。
+        fuse_stop_guard
+        echo "[$(date)] life mode: timeout -> handing the device back to the factory" >>"$MARK" 2>&1
+        printf '0 %s\n' "$FUSE_CUR_BID" >"$FUSE_STATE.tmp" 2>/dev/null && mv -f "$FUSE_STATE.tmp" "$FUSE_STATE" 2>/dev/null
+        rm -f "$FUSE_MARK" 2>/dev/null
+        exec /opt/script/startqpe_guowen_v6
+    fi
+    echo "[$(date)] life mode: link recovered -> the normal path returns on the NEXT boot" >>"$MARK" 2>&1
+    while true; do sleep 3600; done
+}
+
+if [ -f "$FUSE_SWITCH" ]; then
+    fuse_account
+    if [ "$FUSE_DECISION" = life ]; then
+        echo "[$(date)] life mode: link fuse tripped (streak=$FUSE_STREAK), telnetd+guard only" >>"$MARK" 2>&1
+        printf '%s\n' "$FUSE_CUR_BID" >"$FUSE_MARK.tmp" 2>/dev/null && mv -f "$FUSE_MARK.tmp" "$FUSE_MARK" 2>/dev/null
+        fuse_start_mtp
+        fuse_life_wait
+        # fuse_life_wait 不会返回（要么 exec 原厂，要么永久停住）；下面只是兜底，
+        # 绝不能让保命模式一路落到选择器/exec 原厂（那正是 2026-10-18 掉线的形状）。
+        echo "[$(date)] life mode: parking (unexpected fallthrough)" >>"$MARK" 2>&1
+        while true; do sleep 3600; done
+    fi
 fi
 
 # 2b) 掐掉开机进度条 —— **只掐进 KOReader 的那两条路**，原厂路径完全不动。

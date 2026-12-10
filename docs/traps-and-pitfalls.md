@@ -835,6 +835,94 @@
   `docs/07-hardware/SPEC-boot-sequence.md` §4.1。
 - **首记**：2026-12-08。
 
+### T-60 「停掉监督链」有竞态 ⇒ 可能**在 guard 还没起来之前**就把它停掉
+
+- **现象**：跨重启熔断（`docs/plans/2026-12-09-cross-reboot-link-fuse-spec.md`）的
+  「交还设备」分支要停掉 guard 监督链 + guard 本体，再 `exec` 原厂。
+  离线沙箱第一次跑出来是：`exec_factory` 出现了，但**整条 trace 里没有 `guard_start`** ——
+  监督链刚被 fork 出来，还没跑到 guard 就被 `kill` 掉了。
+- **根因**：监督链是**后台启动**的（`setsid … &`），父进程（wrapper）不会等它。
+  紧接着就 `kill $!` ⇒ 杀的是「刚 fork、还没干活」的那个进程。
+  后果比看上去严重：设备处在**既没有 guard 自愈、又要交给原厂**的空档 ——
+  这是所有组合里最糟的一个。
+- **判据**：不要用「我启动的那个 pid」当作「guard 已经起来了」的证据。
+  **guard 起来之后会写自己的 pid**：`/var/run/r7s_net_guard.pid`（`r7s_net_guard.sh:544`）。
+  ⇒ 停之前**先等这个文件出现**（最多等几秒），等不到就说明 guard 从没起来 ⇒ 无需杀。
+- **处置**：`fuse_stop_guard()` 先轮询 `/var/run/r7s_net_guard.pid`（≤5 s），
+  再 kill 监督链，再按 pid kill guard 本体；日志里写「停掉了」**在**「交还」**之前**，
+  这样日志的先后顺序就是事实的先后顺序（沙箱断言 I9 盯的就是这个）。
+- **证据**：2026-12-09 离线沙箱 `tools/r7s_boot_sim.py` 场景 T：
+  修之前 `D2 guard mode = --no-qpe [mode=(no guard)]` 红、
+  `I9 hand-back stops the guard before the factory handoff [stop@8 handoff@7]` 红；
+  修之后 20/20 全绿。⚠️ 同样的坑对**任何**「起一个后台守护、随后可能要停它」的代码都成立。
+- **首记**：2026-12-09。
+
+### T-61 USB 插上了**还是看不到文件**：MTP 的**内核端**和**用户态 responder**是两回事
+
+- **现象**：设备没起 Qtopia（或者任何没跑 `start_mtp_server.sh` 的状态）时，把 USB 插上，
+  电脑端**看不到 `/user` 的文件** ⇒ 容易误判成「USB 这条退路不存在」，
+  于是把「保命模式不许 exec 原厂」当成没有代价的设计。
+  实测（2026-12-10 真机）：`configs/b.1/f1 -> ../../../../usb_gadget/g1/functions/mtp.gs0`
+  **内核端一直绑着**、`configfs` 挂在 `/config`、门卫文件
+  `/config/usb_gadget/g1/os_desc/use` **存在** —— 但 `pidof mtp-server` = **none**
+  ⇒ 端点在、**用户态 responder 不在** ⇒ 电脑只看到一个空设备。
+- **根因**：`mtp.gs0`（内核 FunctionFS 端点）是**开机即绑、不依赖任何进程**；
+  而 `mtp-server` 是**用户态 responder**，由 `/opt/script/start_mtp_server.sh` 起
+  （`export MTP_ROOT_DIR=/user`）⇒ **谁来起它，决定了电脑端能不能看见文件**。
+  谁起？原厂开机链 ⇒ **不 exec 原厂 ⇒ 它就不会起**。
+- **判据**：别看内核端有没有绑，**看 responder 在不在**：`pidof mtp-server`
+  （空 ⇒ 电脑端必然是空设备）；端点侧看 `/config/usb_gadget/g1/configs/b.1/f1` 指向谁。
+- **处置**：任何「不 exec 原厂」的最小化模式，**必须自己起 responder**：
+  `/usr/bin/setsid /bin/sh /opt/script/start_mtp_server.sh </dev/null >/dev/null 2>&1 &`
+  - ⚠ `mtp-server` 在脚本里是**前台**跑的 ⇒ **必须甩到后台**，否则调用方被卡住；
+  - ⚠ **不要调 `start_mtp.sh`**：它 `rm -rf` 再重挂 gadget function + `mount -a` + 写 UDC
+    ⇒ 那是一次 USB 重新枚举；内核端本来就好好的 ⇒ 不必要的风险；
+  - `/bin/mtp-server` 是软链 ⇒ 默认 PATH 直接能解析 ⇒ **不需要 source `run_env`**。
+- **证据**：2026-12-10 真机：`/opt/script/start_mtp_server.sh`（284 B）与
+  `/opt/script/start_mtp.sh`（1145 B）已用带 md5 校验的通道拉回原文比对；
+  按上面那条命令**活跑一次** ⇒ pid 6623、`cmdline = mtp-server /user`、无报错
+  ⇒ 测试后已停掉复原（`pidof mtp-server` = none）。
+  原始记录见 `docs/plans/2026-12-09-cross-reboot-link-fuse-spec.md` §4.4。
+- **首记**：2026-12-10。
+
+### T-62 「插上 USB 就能救」在这台机器上是**假的**：MTP 要 Qtopia 点头，而 Qtopia 可能根本没起来
+
+- **现象**：设备失联时，第一反应是「插 USB ⇒ 能改 `/user` 里的 wrapper ⇒ 能救」。
+  实测（2026-12-10 真机，设备已开机 31.5 h）：**内核端早就绪**
+  （`configs/b.1/f1 -> functions/mtp.gs0`、`configfs` 挂在 `/config`、
+  门卫文件 `/config/usb_gadget/g1/os_desc/use` 存在），
+  但 `pidof mtp-server` = **none** ⇒ 电脑端插上 USB 只看到一个**空设备**。
+  ⇒ 「MTP 通道存在」这件事，在 KOReader 路径下**是假的**。
+- **根因**：厂商的触发链有**五环**，每一环都要人：
+  `插线 → udev(50-udev-default.rules:203 → android_usb_connectable 1)
+   → msgnotifier "usbDiskInserted()" 通知 Qtopia → 用户在原厂界面点确认
+   → start_upan / start_udisk → start_mtp.sh → start_mtp_server.sh`。
+  而 **KOReader 路径（`r7s_last_reader` = koreader）⇒ Qtopia 根本不启动**
+  ⇒ 链断在第二环 ⇒ 后面全都不发生。
+- **判据**：`pidof mtp-server`（空 ⇒ 电脑端必然是空设备）。
+  **不要**用「gadget function 绑好了」当证据 —— 那是内核端，与 responder 是两回事（见 T-61）。
+- **处置**：**自己在开机时就起 responder**（wrapper step 1c）：
+  `/usr/bin/setsid /bin/sh /opt/script/start_mtp_server.sh </dev/null >/dev/null 2>&1 &`
+  - 只起 `start_mtp_server.sh`，**不起** `start_mtp.sh`（后者 `rm -rf` 再重挂 gadget function
+    + 写 UDC ⇒ 一次 USB 重新枚举；内核端本来就好好的）；
+  - 幂等（`/tmp` 标记，tmpfs ⇒ 重启即失效）；开关 `/user/r7s_mtp_off`。
+- **顺带查清的一件事（好消息）**：厂商脚本里的 `ONLY_MTP` 由
+  `Qtopia/etc/mtp.conf` **是否存在**决定（`get_system_info:12-22`）。
+  本机**有**这个文件 ⇒ `ONLY_MTP=1` ⇒ 厂商的 USB 脚本走**纯 MTP** 分支
+  ⇒ **不会** umount `/user`、不会 `fuser -k`、不会跑 mass_storage
+  ⇒ 「两端同挂写坏分区」那条风险**对这台机型不成立**。
+  ⚠ 但 `start_upan` 的第一件事是 `/opt/script/clear_koreader` ⇒ 它会
+  **kill -9 luajit + umount /home/mountpoint + losetup -d**
+  ⇒ **在原厂界面点「USB 传输」会杀掉 KOReader** ⇒ 我们的 KOReader 路径下别点它，
+  直接用 MTP 客户端连就行。
+- **证据**：2026-12-10 真机：`pidof mtp-server` = none；`/opt/image/opt/Qtopia/etc/mtp.conf`
+  存在（20 B）；`/opt/script/get_system_info`、`start_mtp.sh`、`start_mtp_server.sh`、
+  `start_upan`、`start_udisk`、`clear_koreader` 均已用 md5 校验通道拉回原文比对；
+  按上面的命令活跑 responder ⇒ pid 6623、`cmdline = mtp-server /user`、无报错
+  ⇒ 测试后已停掉复原。落地见 `build/r7s/startqpe-wrapper.sh`（step 1c）与
+  `docs/07-hardware/SPEC-boot-sequence.md` §3 不变量 9。
+- **首记**：2026-12-10。
+
 ### T-55 装机器的备份步骤**必须在 remount 之后** ⇒ 否则 `.bak` 静默为空
 
 - **现象**：装机跑完了，`/opt/script/startqpe.bak` **却不存在**（首次装机尤其明显），
