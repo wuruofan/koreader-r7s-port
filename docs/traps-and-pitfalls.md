@@ -923,6 +923,28 @@
   `docs/07-hardware/SPEC-boot-sequence.md` §3 不变量 9。
 - **首记**：2026-12-10。
 
+### T-63 文档里写死的**设备侧 md5 会漂移** ⇒ 照旧数字判「设备跑的是哪一版」会判反
+
+- **现象**：2026-12-10 装机后复核引导链，发现 `AGENTS.md` §1 与 §3.4 硬规则 1 里写的
+  「设备 md5 = `781682c4`（shim）/ `65cc24ff`（wrapper）」**与设备真值都不一致**：
+  实际 `/opt/script/startqpe` = `24427acc`（= 仓库 `build/r7s/startqpe-shim.sh`）、
+  `/user/r7s_startqpe.sh` = `dd023401`（= 仓库 wrapper），而 `/opt/script/startqpe.bak`
+  是**上一版 shim**（`781682c4`）—— 文档写成「上一版 wrapper」。
+  ⇒ 照文档去核「设备跑的是哪一版」会得出**相反的结论**（以为 shim 从没更新过）。
+- **根因**：md5 是**装机那一刻**手工抄进文档的快照；此后每次改脚本并装机，数字就漂。
+  没有任何机制让它跟着装机走 ⇒ **静默过期**。
+- **判据**：**不要相信文档里的 md5**，每次装机后现查：
+  `md5sum /opt/script/startqpe /user/r7s_startqpe.sh`
+  再对 `md5 -q build/r7s/startqpe-shim.sh build/r7s/startqpe-wrapper.sh`。
+  文档里那行只能当「上次装机时的样子」。
+- **处置**：装机收尾**同一轮**把 `AGENTS.md` §1/§3.4 的 md5 一起订正并提交
+  （本轮已做：`24427acc` / `dd023401` / `.bak` = 上一版 shim）。
+  更稳的做法：让装机脚本自己写 `manifest.tsv` 的 md5 列，机器记，别靠人抄。
+- **证据**：2026-12-10 真机 `md5sum /opt/script/startqpe` = `24427acc…`、
+  `/opt/script/startqpe.bak` = `781682c4…`；仓库 `md5 -q build/r7s/startqpe-shim.sh` =
+  `24427acc…`（与设备逐字节一致，diff 空）；`AGENTS.md` 原文写 `781682c4…` / `65cc24ff…`。
+- **首记**：2026-12-10。
+
 ### T-55 装机器的备份步骤**必须在 remount 之后** ⇒ 否则 `.bak` 静默为空
 
 - **现象**：装机跑完了，`/opt/script/startqpe.bak` **却不存在**（首次装机尤其明显），
