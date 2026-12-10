@@ -61,6 +61,12 @@ class FakeBackend:
             for path in re.findall(r"'([^']*)'", group.group(1)):
                 if path in self.files:
                     out.append(f"{self.files[path]}  {path}")
+        # The device echoes the rc of the command before it: `touch X; echo rc=$?`
+        # prints "rc=0".  The fake has to answer that too, or every call that
+        # checks its own rc (the boot markers, the remount) looks like a
+        # failure.
+        if "echo rc=$?" in script:
+            out.append("rc=0")
         return "\n".join(out) + "\n"
 
     def push(self, data, remote, settle=None):
@@ -790,6 +796,10 @@ class FakeBootBackend:
             return "rc=0\n"
         if "remount,ro" in script:
             return "rc=0\n"
+        if "touch " in script and "echo rc=$?" in script:
+            # The boot markers: `touch X 2>/dev/null; echo rc=$?` -- the device
+            # answers with the rc of the touch.
+            return "rc=0\n"
         if "src=present" in script or "src=absent" in script:
             return self.backup
         if ".startqpe.new" in script:
@@ -945,6 +955,65 @@ class TestTakeover(unittest.TestCase):
         out, err = self._run(be)
         self.assertIsNotNone(err)
         self.assertIn("UNVERIFIED", out)
+
+
+class TestBootMarkers(unittest.TestCase):
+    """The three marker files the boot chain reads once, at boot.
+
+    Why they matter (2026-12-11): without `/user/r7s_chooser_on` the wrapper
+    goes straight to the factory and KOReader never starts -- and the public
+    install shipped exactly that way (traps T-64).  Without
+    `/user/r7s_link_armed` the fuse can never count anything, so a new user
+    cannot be tripped into a black screen by "I have not set up WiFi yet".
+    """
+
+    def _backend(self, ok=True):
+        outer = self
+
+        class B:
+            def __init__(self):
+                self.commands = []
+
+            def run(self, script, **kw):
+                self.commands.append(script)
+                m = re.search(r"touch (\S+)", script)
+                if m:
+                    return "rc=0\n" if ok else "rc=1\n"
+                return ""
+
+        return B()
+
+    def test_all_three_markers_are_created(self):
+        b = self._backend()
+        inst.write_boot_markers(b)
+        touched = [re.search(r"touch (\S+)", c).group(1)
+                   for c in b.commands if re.search(r"touch (\S+)", c)]
+        self.assertEqual(touched, ["/user/r7s_chooser_on",
+                                   "/user/r7s_link_fuse_on",
+                                   "/user/r7s_link_armed"])
+
+    def test_each_marker_is_its_own_short_command(self):
+        """The device wraps at 80 columns: a wrapped line becomes TWO commands."""
+        b = self._backend()
+        inst.write_boot_markers(b)
+        for c in b.commands:
+            for line in c.splitlines():
+                self.assertLess(len(line), 80,
+                                f"too long for the device's line buffer: {line!r}")
+
+    def test_every_command_checks_its_own_rc(self):
+        b = self._backend()
+        inst.write_boot_markers(b)
+        for c in b.commands:
+            self.assertIn("rc=$?", c)
+            self.assertFalse(c.rstrip().endswith("&&"),
+                             "a line ending in && is an incomplete command")
+
+    def test_a_refused_marker_is_fatal(self):
+        """Silently continuing would leave the device booting the old way."""
+        b = self._backend(ok=False)
+        with self.assertRaises(sh.BackendError):
+            inst.write_boot_markers(b)
 
 
 class TestDryRun(unittest.TestCase):

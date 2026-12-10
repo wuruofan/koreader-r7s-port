@@ -945,6 +945,32 @@
   `24427acc…`（与设备逐字节一致，diff 空）；`AGENTS.md` 原文写 `781682c4…` / `65cc24ff…`。
 - **首记**：2026-12-10。
 
+### T-64 「文档说会弹选择器」，但**装机脚本根本不写那个 marker** ⇒ 新装用户第一次开机直接进原厂
+
+- **现象**：2026-12-11 复核「新用户最终是不是 `--no-qpe`」时查出来的：
+  `/user/r7s_chooser_on` 是 wrapper 闸 2 的**唯一**开关
+  （`build/r7s/startqpe-wrapper.sh` 的 `elif [ -f /user/r7s_chooser_on ]`），
+  **没有它就直接 `exec` 原厂** —— 既不弹选择器、也不起 KOReader。
+  而整个装机链（`tools/r7s_install.py`、`build/r7s/manifest.tsv`、`docs/runbooks/**`、
+  公开 `INSTALL.md`）**没有任何一处创建它** ⇒ 公开用户按文档装完、第一次重启 ⇒
+  **进的是原厂**，而同一份文档 §6.2 的验收判据 3（`own=koreader`）**必然不通过**。
+- **根因**：manifest 里的 marker 行被 `row_class()` 判成「**不是文件**」（只登记、不安装）
+  ⇒ 容易以为「登记过 = 会创建」；而选择器 marker **连登记都没有** ⇒ 双重落空。
+- **判据**：离线模拟器场景 A（`marker=False`）的 trace = `5. exec_factory` 且 `ko_count=0`
+  ⇒ 这正是「装机后的真实状态」；对照场景 G（marker 在 + `last_reader=koreader`）
+  = `guard_start argv=[--no-qpe]` + `chooser_run argv=[]`。
+  真机判据：`ls /user/r7s_chooser_on` 不存在 ⇒ 开机必进原厂（而不是「没选」）。
+- **处置**：装机（`takeover()`）现在写三个 marker：`r7s_chooser_on`（弹框）、
+  `r7s_link_fuse_on`（熔断开关）、`r7s_link_armed`（武装）。
+  每个都**一条短命令 + 查 rc**（设备的行缓冲会截断长命令 ⇒ 一个 `touch` 一行）。
+  存量设备手工补：`touch /user/r7s_chooser_on`。
+- **证据**：2026-12-11 全仓搜索：`r7s_chooser_on` 只出现在
+  `build/r7s/startqpe-wrapper.sh`、`build/r7s/r7s_net_rollback.sh`、
+  `tools/r7s_guard_check.sh`、`tools/r7s_boot_sim.py` 和一份**归档**脚本里 ——
+  **装机路径上一处都没有**；`tools/r7s_install.py` 的 `row_class()` 把
+  `kind == marker` 的行判成「不推送」（`install()` 里 `continue  # markers ... not ours to push`）。
+- **首记**：2026-12-11。
+
 ### T-55 装机器的备份步骤**必须在 remount 之后** ⇒ 否则 `.bak` 静默为空
 
 - **现象**：装机跑完了，`/opt/script/startqpe.bak` **却不存在**（首次装机尤其明显），

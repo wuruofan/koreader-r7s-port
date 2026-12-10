@@ -1665,6 +1665,50 @@ WPAEOF
             's/^            if ctr_link_alive; then$/            if false; then/' \
             'grep -v "^[[:space:]]*#" "$G_CUR" | grep -c "if ctr_link_alive"' "1"
 
+        echo "20) ⭐ 跨重启熔断的**武装**：没武装不许计数，达成 ok 才武装"
+        # 为什么必须离线验（2026-12-11）：熔断的触发条件是「连续 N 次开机没建起链」，
+        #   而新装用户最常见的失败原因恰好是「我还没配好 WiFi」——保命模式**没有屏**
+        #   ⇒ 一次误触发就是一台新机器开机黑屏。
+        # ⇒ 熔断只允许在**武装**的设备上计数：装过机（装机那一下 WiFi 是好的 ⇒
+        #   之后的失败都是真回归）或证明过（guard 达成过 ok）。
+        # 这一组直接 source 真 guard 的 fuse_healthy 跑（不是照抄逻辑）。
+        FUSE_SWITCH="$PT/fuse_on"; FUSE_OKFILE="$PT/link_ok"
+        FUSE_MARK="$PT/life_mark"; FUSE_ARMED="$PT/armed"
+        FUSE_BOOT_ID="$PT/boot_id"; FUSE_OK_HOLD=120
+        printf '%s\n' "test-boot-id" >"$PT/boot_id"
+        rm -f "$PT/fuse_on" "$PT/link_ok" "$PT/armed" "$PT/life_mark"
+        fuse_hs=""; fuse_written=""
+
+        # ① 开关不存在 ⇒ 一个状态文件都不许碰（"关"就必须是关）
+        FAKE_UP=100
+        fuse_healthy
+        t "开关不存在时不写任何状态文件" \
+          "$([ -e "$PT/link_ok" ] && echo yes || echo no)" "no"
+        t "开关不存在时不武装" \
+          "$([ -e "$PT/armed" ] && echo yes || echo no)" "no"
+
+        # ② 开关在 + 还没攒够 ok ⇒ 只写 ok=0，**不武装**
+        : >"$PT/fuse_on"
+        FAKE_UP=100
+        fuse_healthy
+        t "未达成 ok 时不武装" \
+          "$([ -e "$PT/armed" ] && echo yes || echo no)" "no"
+        t "未达成 ok 时 ok 文件记 ok=0" \
+          "$(awk '{print $3}' "$PT/link_ok")" "0"
+
+        # ③ 连续 healthy ≥ FUSE_OK_HOLD ⇒ 武装（这台机器证明过自己能建链）
+        FAKE_UP=260
+        fuse_healthy
+        t "达成 ok 后写入武装标记" \
+          "$([ -e "$PT/armed" ] && echo yes || echo no)" "yes"
+        t "ok 文件记着 boot_id / ok=1 / healthy_since" \
+          "$(cat "$PT/link_ok")" "test-boot-id 1 1 100"
+
+        # ④ 负向变异：把武装那一段改坏 ⇒ 同一套断言必须抓到
+        mut_caught "达成 ok 后不武装（⇒ 存量设备永远不会被熔断保护）" \
+            's/^        : 2>\/dev\/null >"\$FUSE_ARMED"$/        : 2>\/dev\/null >"$PT\/never_armed"/' \
+            'rm -f "'"$PT"'/armed"; FUSE_ARMED="'"$PT"'/armed"; FAKE_UP=100; fuse_hs=""; fuse_written=""; fuse_healthy >/dev/null 2>&1; FAKE_UP=260; fuse_healthy >/dev/null 2>&1; [ -e "'"$PT"'/armed" ] && echo yes || echo no' "yes"
+
         rm -rf "$PT"
     else
         echo "  (跳过：source $G_LIB 失败)"

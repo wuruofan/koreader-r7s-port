@@ -101,6 +101,7 @@ FUSE_SWITCH=/user/r7s_link_fuse_on
 FUSE_STATE=/user/r7s_link_fail.n
 FUSE_OKFILE=/user/r7s_link_ok
 FUSE_MARK=/user/r7s_life_mode
+FUSE_ARMED=/user/r7s_link_armed
 FUSE_THRESHOLD=2                      # 连续 N 次没建起链 ⇒ 下一次开机进保命模式
 FUSE_LIFE_NO_NET=${R7S_FUSE_LIFE_NO_NET:-900}    # 一次都没建起链 ⇒ 到点交还原厂（秒）
 FUSE_LIFE_MAX=${R7S_FUSE_LIFE_MAX:-3600}         # 保命模式硬上限（秒）
@@ -145,7 +146,29 @@ fuse_decide() {
     FUSE_STREAK=0
     FUSE_PREV_BID=""
     [ -f "$FUSE_SWITCH" ] || return 0
+    # 武装条件（2026-12-11）：只有「这台机器装过机 / 曾经建起过链」才允许计数。
+    #
+    #   为什么要有这一条：熔断的触发条件是「连续 N 次开机没建起链」，
+    #   而**新装用户最常见的失败原因恰好就是「还没配好 WiFi」** ——
+    #   保命模式里**没有屏**（不 exec 原厂、不启动 KOReader）⇒ 一次误触发
+    #   就是一台新机器开机黑屏 ⇒ 比「反复失败」严重得多。
+    #
+    #   装机时写 /user/r7s_link_armed（**装机那一下 WiFi 是好的**：整个装机流程
+    #   就是靠原厂的「WiFi 传输」做的）⇒ 武装之后的所有失败都是**真回归**，
+    #   不是「还没配好」。guard 第一次达成 ok 时也会补写这个文件
+    #   （给早于这个机制的存量设备：它们一旦证明过自己能建链就武装）。
+    #
+    #   没武装 ⇒ 计数恒 0 ⇒ **熔断永远不会触发** ⇒ 失败方向偏向正常。
+    #
+    #   ⚠️ 没武装时**仍然把陈旧计数清零**（写 "0 <boot_id>"）：否则解除武装之前
+    #   攒下的计数，会在「第一次武装」的那次开机立刻把熔断引爆 ⇒ 武装必须是
+    #   一个干净的起点。
     FUSE_CUR_BID=$(cat /proc/sys/kernel/random/boot_id 2>/dev/null)
+    if [ ! -f "$FUSE_ARMED" ]; then
+        FUSE_STREAK=0
+        FUSE_PREV_BID=""
+        return 0
+    fi
     if ! fuse_read_state; then
         # 读不出 ⇒ 没有历史 ⇒ 不进保命模式（熔断是优化，不是生命通道）
         return 0

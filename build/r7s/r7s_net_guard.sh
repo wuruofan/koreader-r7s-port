@@ -1323,11 +1323,16 @@ healthy() { link_structured; }
 FUSE_SWITCH=/user/r7s_link_fuse_on
 FUSE_OKFILE=/user/r7s_link_ok
 FUSE_MARK=/user/r7s_life_mode
+FUSE_ARMED=/user/r7s_link_armed
+# boot_id 的来源：设备上是 /proc/sys/kernel/random/boot_id。
+# ⚠️ 可被环境变量改写 ⇒ **离线闸门能在 macOS 上真的跑 fuse_healthy**（这台机器
+#    没有那个文件，不改路径就永远在第一行 return ⇒ 什么都测不到）。
+FUSE_BOOT_ID=${R7S_FUSE_BOOT_ID:-/proc/sys/kernel/random/boot_id}
 FUSE_OK_HOLD=${R7S_FUSE_OK_HOLD:-120}     # 连续 healthy 多久算「这次开机真好了」（秒）
 
 fuse_healthy() {
     [ -f "$FUSE_SWITCH" ] || return 0
-    _fb=$(cat /proc/sys/kernel/random/boot_id 2>/dev/null)
+    _fb=$(cat "$FUSE_BOOT_ID" 2>/dev/null)
     [ -n "$_fb" ] || return 0
     _fu=$(up)
     # healthy_since：优先用上一次落盘的那份（guard 重启后不重新计时）
@@ -1351,6 +1356,13 @@ fuse_healthy() {
     if [ "$_fok" = "1" ] && [ -f "$FUSE_MARK" ]; then
         rm -f "$FUSE_MARK" 2>/dev/null
         log "fuse: link healthy for ${FUSE_OK_HOLD}s -> life mode marker removed (normal path returns on the next boot)"
+    fi
+    # 达成 ok ⇒ 这台机器**证明过自己能把链路建起来** ⇒ 武装（允许熔断开始计数）。
+    #   装机时也会写这个文件；这里补写是给**存量设备**的（早于这个机制的那些）。
+    #   ⚠ 只在开关存在时才走到这里（fuse_healthy 开头就 return 了）⇒ 熔断关着时零额外 I/O。
+    if [ "$_fok" = "1" ] && [ ! -f "$FUSE_ARMED" ]; then
+        : 2>/dev/null >"$FUSE_ARMED"
+        [ -f "$FUSE_ARMED" ] && log "fuse: armed (this device proved it can build a link)"
     fi
     return 0
 }

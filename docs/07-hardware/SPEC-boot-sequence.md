@@ -32,7 +32,7 @@
 | **1** | **起 telnetd 2323 后门**（`setsid` + 自带守护循环） | **生命通道没了 ⇒ 只能人到设备前物理重启** | `:29` |
 | 1b | 起冷启动探针（每 5 s 记 up/wlan0/ip/supp/qpe/guard） | 只是少了观测，不致命 | `:37` |
 | 1c | **起 USB 文件通道**（MTP responder，根 = `/user`；开关 `/user/r7s_mtp_off`） | 只是少一条人工救援通道，别的都不受影响 | `:41` |
-| 1d | **跨重启熔断：判定**（**只读**；默认关 ⇒ 开关文件不存在时完全不生效） | 读不出 ⇒ 当作没有历史 ⇒ **不进保命模式** | `:82` |
+| 1d | **跨重启熔断：判定**（**只读**；开关 `r7s_link_fuse_on` ＋ 武装 `r7s_link_armed` 两个文件都存在才生效） | 读不出 ⇒ 当作没有历史 ⇒ **不进保命模式** | `:82` |
 | **2** | **起 WiFi 守护** `r7s_net_guard.sh`（外套退避重启循环 1→2→4…→300 s 封顶） | 退化成兜底分支（一次性建链，**之后无人修**） | `:184` |
 | 2c | **跨重启熔断：写账 + 保命模式**（**guard 已起 ⇒ 写卡再慢也不推迟建链**） | 写不进 ⇒ 计数不前进（功能退化，**通道不受影响**） | `:200` |
 | 2b | 掐掉开机进度条（**只掐进 KOReader 的两条路**） | KOReader 首帧后留一条黑杠 | `:296` |
@@ -108,8 +108,14 @@ wrapper 只管得住**自己拉起**的那一个 KOReader。手动起的（telne
 6. **熔断判定与 guard 模式必须原子。** 保命模式 = `--no-qpe` ＋ **绝不** `exec` 原厂；
    两者由同一个变量决定 ⇒ 不会出现「guard 抢着建链、原厂之后起来拆链」的组合
    （2026-10-18 掉线的形状）。
-7. **熔断默认关。** `/user/r7s_link_fuse_on` 不存在 ⇒ wrapper/guard 不读不写任何状态文件
-   ⇒ 行为与加这个特性之前**逐字节一致**。
+7. **熔断默认开，但只在「武装」的设备上计数。** 装机脚本建 `/user/r7s_link_fuse_on`（开关）
+   ＋ `/user/r7s_link_armed`（武装）⇒ 新装设备默认带熔断；删掉开关文件即可回到
+   「不读不写任何状态文件」的逐字节一致行为。
+   **武装**的意思是「这台机器证明过自己能把链路建起来」：装机时写（整个装机流程靠原厂的
+   「WiFi 传输」⇒ 那一刻 WiFi 是好的 ⇒ 之后的失败都是真回归），或守护第一次攒满 120 s 时补写。
+   ⇒ **没武装 ⇒ 计数恒 0 ⇒ 熔断永不触发** ⇒ 新装用户不会因为「还没配好 WiFi」撞上一次黑屏
+   （保命模式**没有屏**）。没武装时也会把**陈旧计数清零**，否则解除武装前攒下的计数会在
+   「第一次武装」那次开机立刻引爆。
 8. **熔断的写账在 guard 起来之后。** `/user` 是在变坏的卡（写一次 ≈1 s）⇒ 写卡不许挡住建链
    （对 `up=21 s` 基线的影响必须是 **0**）。
 9. **USB 文件通道（MTP responder）必须在每次开机都起来。** 这台机器的 USB 内核只编了
@@ -118,6 +124,12 @@ wrapper 只管得住**自己拉起**的那一个 KOReader。手动起的（telne
    厂商只在 **Qtopia 里**起它（udev → 通知 → 人在原厂界面点确认）⇒ KOReader 路径下
    它压根不在（实测 `pidof mtp-server` = none）⇒ **必须我们自己起**（只起 responder，
    不起会重挂 gadget 的 `start_mtp.sh`）。
+10. **装机脚本必须写选择器 marker。** `/user/r7s_chooser_on` 不在 ⇒ wrapper 的闸 2 直接
+    `exec` 原厂 ⇒ **KOReader 不自动起、选择器不弹**（离线模拟器场景 A 的 trace 就是
+    `5. exec_factory`，`ko_count=0`）。2026-12-11 之前装机**根本不写它**
+    ⇒ 公开用户装完第一次开机进的是原厂，而同份文档的验收判据 3（`own=koreader`）必然不通过。
+    ⇒ 装机（`takeover()`）现在会写三个 marker：`r7s_chooser_on` / `r7s_link_fuse_on` /
+    `r7s_link_armed`。
 
 ## 4. 改它的流程（**别凭推理**）
 
@@ -194,19 +206,27 @@ wrapper 只管得住**自己拉起**的那一个 KOReader。手动起的（telne
 ## 5. 重启后验收（「能连上」不算验收）
 
 1. **建链时间不比基线差** —— 基线（2026-10-19 / 复现于 2026-12-08）：`up=21s` 拿到 IP（`up=25s` 有 wlan0+supplicant）；
-2. **md5 复验**：两个文件都要对 —— `/opt/script/startqpe` == **仓库里的 shim**（当前 `24427acc…`）、`/user/r7s_startqpe.sh` == `65cc24ff…`（wrapper）；
+2. **md5 复验**：两个文件都要对 —— `/opt/script/startqpe` == **仓库里的 shim**（当前 `24427acc…`）、`/user/r7s_startqpe.sh` == **仓库里的 wrapper**（当前 `dd023401…`）。
+   ⚠️ **文档里的 md5 是「上次装机时的快照」，会漂**（见 `docs/traps-and-pitfalls.md` T-63）⇒ 每次装机后**现查**：
+   `md5sum /opt/script/startqpe /user/r7s_startqpe.sh` 对 `md5 -q build/r7s/startqpe-shim.sh build/r7s/startqpe-wrapper.sh`；
 3. **本次启动真写了日志** —— `/user/r7s_boot.log` 的时间戳必须覆盖本次 uptime，且**开头两行**是 `startqpe shim: exec /user/r7s_startqpe.sh` ＋ `wrapper start uptime=…`。⚠️ **uptime 很小而日志没更新 = 跑的还是旧文件**，这是最容易被漏掉的失败形态；
 4. **没有 RESCUE 行** —— 日志里出现 `startqpe shim: … RESCUE mode` ⇒ wrapper 没跑起来（虽然设备仍可达），必须查；
 5. **立刻重做 p10 备份** —— `/overlay` 是 rw，改动之后旧备份不再代表现状。
    ⚠️ **p10 镜像不含 `/user`** ⇒ wrapper / guard / 熔断状态文件都**不在备份范围内**
    ⇒ 回退靠 git + 设备上的旧副本，别以为刷了 p10 就等于存了档；
-6. **熔断关着时行为不变（默认）** —— `/user/r7s_boot.log` 里**没有** `fuse:` 行，
-   `/user` 里**没有** `r7s_link_fail.n` / `r7s_link_ok` / `r7s_life_mode`；
+6. **熔断关着时行为不变** —— 把 `/user/r7s_link_fuse_on` 删掉后，日志里**没有** `fuse:` 行，
+   `/user` 里**没有** `r7s_link_fail.n` / `r7s_link_ok` / `r7s_life_mode`。
+   ⚠️ **新装设备默认带熔断**（装机脚本会建开关 ＋ 武装）⇒ 这条要在**删掉开关**之后才验；
 7. **熔断开着时的行序** —— 日志里 `net guard started` 必须**在** `fuse: streak=` **之前**
    ⇒ 写账在 guard 之后 ⇒ 写卡拖不动建链（沙箱断言 I8 就是盯这条）。
 8. **USB 文件通道在** —— `/user/r7s_boot.log` 里有 `mtp responder started`
    （或 `r7s_mtp_off` 已把它关掉 ⇒ 那时应有 `mtp responder DISABLED` 一行）。
    ⚠ 这一条**每次开机都要查**：它平时不显眼，坏掉时才发现 = 救援通道没了。
+9. **武装标记** —— `/user/r7s_link_armed` 存在（装机时写；连过一次 WiFi 后守护也会补写）。
+   **不存在 ⇒ 计数恒 0 ⇒ 熔断永不触发**（这是「不误伤新装用户」的那道闸，务必确认它在）。
+10. **选择器 marker** —— `/user/r7s_chooser_on` 存在 ⇒ 第一次开机弹框、选完记住。
+    **不存在 ⇒ 开机直接进原厂、KOReader 不自动起**（闸 2；2026-12-11 之前装机不写它，
+    见 T-64）。
 
 ### 5.1 2026-12-08 的实跑记录（两段式第一次上真机）
 

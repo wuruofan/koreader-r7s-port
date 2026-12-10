@@ -76,8 +76,10 @@ build/r7s/r7s_sleep_watch.sh	/user/r7s_sleep_watch.sh	probe	挂起观察	direct	
 （内容）	/user/r7s_wave_policy	marker	清墨波形档位（1=clear）	direct	ok
 （内容）	/user/r7s_ko_entry.mode	marker	stock entry 模式（probe/real）	direct	ok
 （计数）	/user/r7s_ko_reboot_count	marker	卡死重启计数（持久）	runtime	ok
-（开关）	/user/r7s_link_fuse_on	marker	**跨重启链路熔断总开关**：存在＝启用。默认**不存在**⇒ 熔断完全不生效（wrapper/guard 不读不写任何状态文件，行为与加它之前逐字节一致）	runtime	ok
+（开关）	/user/r7s_link_fuse_on	marker	**跨重启链路熔断总开关**：存在＝启用。**装机默认创建**（2026-12-11）⇒ 新装设备默认带熔断；不想要就删掉这个文件 ⇒ 熔断完全不生效（wrapper/guard 不读不写任何状态文件）	runtime	ok
+（开关）	/user/r7s_link_armed	marker	**熔断的武装条件**：存在＝允许计数。**装机时创建**（整个装机流程靠原厂「WiFi 传输」⇒ 那一刻 WiFi 是好的 ⇒ 之后的失败都是真回归）；guard 第一次达成 ok 也会补写（给存量设备）。**不存在 ⇒ 计数恒 0 ⇒ 熔断永不触发**（保命模式没有屏 ⇒ 宁可不触发）	runtime	ok
 （状态）	/user/r7s_link_fail.n	marker	熔断计数 `<streak> <boot_id>`：连续「没建起链」的开机次数（**只有 wrapper 写**）	runtime	ok
 （状态）	/user/r7s_link_ok	marker	本次开机的健康事实 `<boot_id> <link_seen> <ok> <healthy_since>`（**只有 guard 写**）	runtime	ok
 （状态）	/user/r7s_life_mode	marker	「本次开机处于保命模式」的**运行态标志**（wrapper 进保命模式时写，guard 达成 ok 时删；**不是跨重启的决定**——跨重启的记忆只有 `r7s_link_fail.n`）	runtime	ok
 （开关）	/user/r7s_mtp_off	marker	**USB 文件通道总开关**：存在＝**不启** MTP responder（wrapper step 1c 默认会起它 ⇒ 插 USB 就能改 /user）。公开仓用户想关就建这个文件	runtime	ok
+（开关）	/user/r7s_chooser_on	marker	**开机选择器开关**：存在＝开机弹一次选择框（选完写进 `r7s_last_reader` 记住）；删掉＝每次开机直接进原厂。**装机时创建**（2026-12-11）—— 此前装机根本不写它 ⇒ 新装设备第一次开机直接进原厂、KOReader 不自动起（wrapper 闸 2）	runtime	ok

@@ -183,7 +183,7 @@ def run_scenario(name, wrapper_text, *, marker=False, guard=True,
                  chooser_blocks=False, last_reader=None, stray_ko=False,
                  backdoor_pass=False, telnet_off=False,
                  fuse=False, fuse_state=None, fuse_ok=None, fuse_env=None,
-                 mtp_off=False):
+                 mtp_off=False, armed=False):
     """Execute the real script once and return (trace, exit_code, logs).
 
     ``chooser_blocks`` is the honest model of the KOReader path: picking
@@ -232,6 +232,14 @@ def run_scenario(name, wrapper_text, *, marker=False, guard=True,
         # hand-back path can be exercised inside the harness.
         if fuse:
             open(os.path.join(sb, "user", "r7s_link_fuse_on"), "w").close()
+        # The arming gate (2026-12-11): a fuse that is not armed must never
+        # count a failure.  Otherwise a brand-new user who has not set up
+        # WiFi yet ends up with a black screen -- life mode has no screen.
+        # "Armed" = installed (the install itself runs over the factory's WiFi
+        # transfer, so the WiFi is known good at that moment) or proven (the
+        # guard reached ok once).
+        if armed:
+            open(os.path.join(sb, "user", "r7s_link_armed"), "w").close()
         if fuse_state is not None:
             with open(os.path.join(sb, "user", "r7s_link_fail.n"), "w") as fh:
                 fh.write(fuse_state)
@@ -334,6 +342,7 @@ def run_scenario(name, wrapper_text, *, marker=False, guard=True,
             "boot_log": blog,
             # fuse facts, derived from the real boot log / files
             "fuse_enabled": fuse,
+            "fuse_armed": armed,
             "fuse_state_after": read("r7s_link_fail.n"),
             "fuse_ok_after": read("r7s_link_ok"),
             "life_mode": "life mode: link fuse tripped" in blog,
@@ -677,22 +686,22 @@ SCENARIOS = [
     ("N fuse switch absent -> the feature is completely inert",
      dict(marker=False), dict(fuse_inert=True)),
     ("O fuse on, no history -> streak 0, normal path, state recorded",
-     dict(marker=False, fuse=True), dict(fuse_state_streak="0")),
+     dict(marker=False, fuse=True, armed=True), dict(fuse_state_streak="0")),
     ("P fuse on, one failed boot before -> life mode (guard --no-qpe, MTP up, no factory)",
-     dict(marker=False, fuse=True, fuse_state="1 old-boot-id"),
+     dict(marker=False, fuse=True, armed=True, fuse_state="1 old-boot-id"),
      dict(life_mode=True, guard="--no-qpe", mtp=True, no_factory=True)),
     ("Q fuse on, previous boot DID build the link -> streak reset, normal path",
-     dict(marker=False, fuse=True, fuse_state="1 old-boot-id",
+     dict(marker=False, fuse=True, armed=True, fuse_state="1 old-boot-id",
           fuse_ok="old-boot-id 1 1 20"),
      dict(fuse_state_streak="0")),
     ("R fuse on, state file carries THIS boot's id -> idempotent, no double count",
-     dict(marker=False, fuse=True, fuse_state=f"1 {SIM_BOOT_ID}"),
+     dict(marker=False, fuse=True, armed=True, fuse_state=f"1 {SIM_BOOT_ID}"),
      dict(fuse_state_streak="1")),
     ("S fuse on, corrupt state file -> treated as 0 and rewritten in standard form",
-     dict(marker=False, fuse=True, fuse_state="garbage"),
+     dict(marker=False, fuse=True, armed=True, fuse_state="garbage"),
      dict(fuse_state_streak="0")),
     ("T life mode + no-link timeout 0 -> hand the device back to the factory",
-     dict(marker=False, fuse=True, fuse_state="1 old-boot-id",
+     dict(marker=False, fuse=True, armed=True, fuse_state="1 old-boot-id",
           fuse_env={"R7S_FUSE_LIFE_NO_NET": "0"}),
      dict(life_mode=True, guard="--no-qpe", mtp=True, handoff=True)),
     # --- the USB file channel (2026-12-10).
@@ -702,6 +711,25 @@ SCENARIOS = [
     # must be possible to switch it off for users who do not want it.
     ("U USB file channel switched off (/user/r7s_mtp_off) -> no responder",
      dict(marker=False, mtp_off=True), dict(mtp=False)),
+    # --- the arming gate (2026-12-11).
+    #
+    # The fuse counts "boots that never built a link".  For a brand-new user
+    # the most common reason for that is "I have not set up WiFi yet" -- and
+    # life mode has **no screen**.  So the fuse may only count failures on a
+    # device that is **armed**: installed (the install runs over the factory's
+    # WiFi transfer, so the WiFi is known good at that moment) or proven (the
+    # guard reached ok once).  Unarmed => the counter is reset to zero and the
+    # fuse can never trip -- and the stale count from before the arming must
+    # not survive either, or arming would trip it on the spot.
+    ("W fuse on but NOT armed -> the counter is reset to 0 and it cannot trip",
+     dict(marker=False, fuse=True, fuse_state="1 old-boot-id"),
+     dict(life_mode=False, fuse_state_streak="0", guard="--expect-qpe")),
+    # The same thing with the fuse switched off entirely: not even the arming
+    # bookkeeping happens -- a state file that is already on the device is left
+    # exactly as it is (no rewrite to "0", no counting, no life mode).
+    ("X fuse off -> not even the arming bookkeeping happens",
+     dict(marker=False, fuse_state="1 old-boot-id"),
+     dict(fuse_state_streak="1")),
 ]
 
 

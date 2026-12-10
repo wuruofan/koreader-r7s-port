@@ -957,6 +957,47 @@ def write_backdoor_pass(backend, password, say=print,
     return True
 
 
+def write_boot_markers(backend, say=print):
+    """Create the boot-time switches the wrapper reads **once, at boot**.
+
+    Three empty marker files; each one changes what the *next* boot does:
+
+    ============================  ==========================================
+    ``/user/r7s_chooser_on``     the boot chooser exists (first boot: ask once)
+    ``/user/r7s_link_fuse_on``   the cross-reboot link fuse is enabled
+    ``/user/r7s_link_armed``     the fuse may count failures (this one is armed)
+    ============================  ==========================================
+
+    ⚠️ **Why the chooser marker has to be written here** (2026-12-11):
+    the wrapper only shows the chooser when this file exists (gate 2 in
+    ``build/r7s/startqpe-wrapper.sh``).  The installer never wrote it => a
+    freshly installed device booted **straight into the factory**, the chooser
+    never appeared, KOReader never started -- and INSTALL.md's own acceptance
+    criterion 3 (``own=koreader``) could not pass.  The offline boot
+    simulator reproduces it: scenario A (no marker) ends in ``exec_factory``
+    with zero KOReader processes.
+
+    ⚠️ **Why "armed" means "installed"**: the whole install runs over the
+    factory's WiFi transfer, so at this moment the device's WiFi is known good
+    and its configuration is saved.  Every failure *after* that is a
+    **regression**, not "not configured yet" -- which is exactly what the fuse
+    should react to.  Without this file the counter stays at 0 and the fuse can
+    never trip, so a brand-new user cannot end up with a black screen (life
+    mode has no screen) because of a fuse that misfired on "I have not set up
+    WiFi yet".
+    """
+    markers = (
+        ("/user/r7s_chooser_on", "boot chooser enabled"),
+        ("/user/r7s_link_fuse_on", "cross-reboot link fuse enabled"),
+        ("/user/r7s_link_armed", "link fuse armed (this device is installed)"),
+    )
+    for path, why in markers:
+        out = backend.run("touch " + path + " 2>/dev/null; echo rc=$?\n")
+        if not v.has_marker(out, "rc=0"):
+            raise sh.BackendError("could not create " + path + ":\n" + out[-400:])
+        say("      " + path + " (" + why + ")")
+
+
 def install(backend, pusher, rows, dry_run=False, verbose=True,
             with_plugin=True, backdoor_pass=None):
     """Push and install everything the manifest says to install."""
@@ -1478,6 +1519,8 @@ def takeover(backend, pusher, dry_run=False):
     if dry_run:
         print(f"would write /user/r7s_startqpe.sh (md5 {md5_file(wrapper_src)})")
         print(f"would write {target} (shim, md5 {md5_file(shim_src)})")
+        print("would create /user/r7s_chooser_on, /user/r7s_link_fuse_on, "
+              "/user/r7s_link_armed")
         return
 
     # 1. the watchdog first -- it is the safety net for everything after
@@ -1518,6 +1561,12 @@ def takeover(backend, pusher, dry_run=False):
                   + out[-400:])
     if not ro_ok:
         raise sh.BackendError("/opt is still writable -- remount ro failed")
+
+    # 7. the boot-time switches. They are read by the wrapper **once, at
+    #    boot** => they must exist before the first boot, not after it.
+    #    (The chooser marker is what makes the first boot ask; the fuse
+    #    markers are what make the fuse armed instead of inert.)
+    write_boot_markers(backend)
 
     print(f"startqpe written (shim md5 {want}) -- **takes effect only after a reboot**")
     print(f"wrapper written to /user/r7s_startqpe.sh (md5 {md5_file(wrapper_src)})")
