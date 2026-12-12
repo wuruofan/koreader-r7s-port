@@ -1081,6 +1081,112 @@
   删除验证**（那是动引导位）；上机恢复时按处置里的 md5 判据验收。
 - **首记**：2026-12-09。
 
+### T-66 设备 telnet 的 hex 通道：**长度不对齐会越界、socket 会随机截断**
+
+- **现象**：从设备往 Mac 取一个 2 629 366 B 的文件，分 64 KB 一块拉：
+  拉到第 928 块（offset 1 900 544）时 `RuntimeError: device said 65536 B,
+  decoded 29584 B` —— 传输被**砍掉一半**；而更早一次跑，尾块直接抛
+  `ValueError: off and length must be multiples of 2048`。
+- **根因**：两个独立的原因。
+  ① **对齐**：`pull_chunk()` 走 busybox `dd bs=2048 skip=N count=M`
+  ⇒ offset 与长度**都必须是 2048 的倍数**；而文件长度 2 629 366 **不是**
+  ⇒ 最后一块必然越界。
+  ② **截断**：telnet 那一趟最多带 ~200 KB 的十六进制文本（`od -An -v -tx1`
+  每字节 3 个字符）⇒ socket 缓冲区到顶就断，**随机**发生（不是固定偏移，
+  第一次跑 40 块全过，第二次跑在第 28 块断）。
+- **判据**：报 `device said N B, decoded M B`（M < N）⇒ **块太大或 socket 断了**，
+  不是文件坏了 —— 重试同一块即可（已收到的字节不作数）。
+  报 `off and length must be multiples of 2048` ⇒ **尾块没对齐**。
+  ⇒ **永远别用「并发开第二条 telnet」提速**：设备 telnetd **只接一个连接**，
+  2026-12-10 实测并发那次解码只剩 6672 B（比单连接更糟）。
+- **处置**：分块（64 KB 最稳）＋ **每块重试 5 次** ＋ **断点续传**
+  （把进度写进 sidecar，崩了从断点接着拉，不要攒在内存里最后一次性落盘）。
+  尾块用 `bs=1 skip=off count=n`（`pull_bytes()`）单独取。
+- **证据**：2026-12-10/11 实测：64 KB 块正常；128 KB 块掉到 6672 B；
+  1 MB 块掉到 191 874 B；256 KB 块掉到 196 480 B ⇒ 上限在 ~192 KB。
+  修好后 2 629 366 B 全部取回，**md5 与设备侧记录一致**
+  （`192ae5b689e0a5fb33936453a52cc31d`）。
+- **首记**：2026-12-11。
+
+### T-67 `busybox ls` 把中文文件名显示成 `??????` ⇒ 真名只能靠 `find`，且不能靠中文路径
+
+- **现象**：设备自带的中文字体目录是 `/user/.字体/`，文件名也是中文
+  （`仓耳今楷01-27533-W01.ttf`、`一加莹黑by宁静之雨，微信公众号njzyshare.ttf`）。
+  `ls -l /user/.字体/` 打出的是 `/user/.??????/????????????01-27533-W01.ttf`
+  ⇒ **大小能看见、名字看不见**。
+- **根因**：busybox 的 `ls` 在这个 locale 下把非 ASCII 字节按字节打印
+  （每字节一个 `?`）⇒ **名字信息全丢**；而 `find` 走的是内核 `readdir`
+  ⇒ 打印的是**原始字节** ⇒ 中文名完整。
+- **判据**：想确认中文名 ⇒ 用 `find ... -print`（`ls` 不可信）；
+  想确认大小 ⇒ `ls -l` 仍可用（文件名部分当 `?` 看）。
+  ⚠ **不要把中文路径打进 telnet 命令**（Mac 侧 shell 与设备两侧的编码都要对上，
+  失败时是静默的「文件不存在」）。
+- **处置**：**用通配符绕开中文**：`/user/.*/` 匹配所有隐藏目录，
+  `find /user -maxdepth 2 -type d -name '.*'` 列出隐藏目录，
+  再 `find "$d" -maxdepth 1 -type f -name '*.ttf'` 列字体 ——
+  全程**不出现一个中文字符**（见 `build/r7s/koreader-port/fonts-install.sh`）。
+  ⚠ 用 `for f in $(find ...)` 会有**分词**问题（文件名含空格就断）⇒
+  用 `while IFS= read -r f` 从临时文件读（顺带避免管道子 shell 吃掉计数器）。
+- **证据**：2026-12-11 真机 `ls -l /user/.*/*.ttf` 打出 `??????`，
+  同一条命令换成 `find /user -maxdepth 3 -name '*njzyshare*' -print` ⇒
+  `/user/.字体/一加莹黑by宁静之雨，微信公众号njzyshare.ttf`（中文完整）。
+- **首记**：2026-12-11。
+
+### T-68 引导链模拟器里的两处**墙钟判据** ⇒ 机器一忙就偶发「22/23」
+
+- **现象**：2026-12-11 跑整套闸门（`python3 tools/r7s_update.py gates`）时
+  `boot-sim` 报 **22/23**；**单独重跑却是 23/23**，再跑又 23/23。
+  ⇒ 一次**假红**，差点被当成「wrapper 改坏了」。
+- **根因**：`tools/r7s_boot_sim.py` 的沙箱里有两处判据依赖**墙钟**，而机器一忙就翻车：
+  ① `proc.communicate(timeout=4)`：**超时 ⇒ 进程还活着 ⇒ 记成 blocked**
+     （KOReader 那条正常路径）。⇒ 脚本只是**晚了几秒**才正常退出，也会被误判成
+     「还在驻留」⇒ 该场景的断言失败。
+  ② 固定 `time.sleep(1.5)` 给**脱离的子 shell**（降级兜底那条路）留写 trace 的时间
+     ⇒ 机器忙时它还没写完就读 ⇒ 少一条 EFFECT ⇒ 同样判失败。
+- **判据**：**「22/23」但单独重跑是 23/23 ⇒ 先怀疑 harness，别急着怀疑被测代码**。
+  真回归的特征是**稳定复现**（连跑 N 次都挂同一个场景）。
+  ⇒ **判据**：连跑 3 次；3 次都挂同一个场景 ⇒ 真回归；挂的场景飘 ⇒ harness 抖。
+- **处置**：① 超时从 4 s 提到 **15 s**（判据是「到点它**还**活着吗」，不是
+  「它**没**在 4 s 内退出」）；② 固定 sleep 之后加一段**等 trace 稳定**的轮询
+  （连续两次读数相同即认为不再增长，上限 8 s）。
+  ⚠ 代价：停在 KOReader 那条路（沙箱里是 `sleep 30`）的场景要多等 11 s。
+- **证据**：2026-12-11 —— 闸门里 22/23，随后 6 次单独跑全部 23/23；
+  改动后 4 次连跑全部 23/23。
+- **首记**：2026-12-11。
+
+### T-68 主机看不到 MTP 设备 ⇒ **先查 VBUS，再谈 responder**
+
+- **现象**：2026-12-12 真机跑熔断 trip（保命模式）时，插 USB 后
+  ① 充电指示不亮、② Mac 上（Commander One）**看不到任何 MTP 设备**、
+  ③ 设备侧 `mtp-server /user` **在跑**（pid 1432）、`/config/usb_gadget/g1`
+  的函数齐全、`/config/usb_gadget/g1/UDC` 已绑 `5100000.udc-controller`、
+  `/dev/mtp_usb` 在。
+- **根因**：**物理层根本没通**，在 MTP 之下：
+  `/sys/class/power_supply/usb/online = 0`、`ac/online = 0`、
+  `battery/status = Discharging` ⇒ **VBUS 没到设备**；
+  `/sys/class/udc/5100000.udc-controller/state` = **`not attached`**；
+  Mac 侧 `system_profiler SPUSBDataType` 只列得出 Apple 自己的 root hub。
+  ⇒ 设备侧软件是对的（responder 在跑、gadget 配好、UDC 已绑），
+  **主机看不到是因为线/口这一段没供上电**（换线/换口/别走无供电 hub）。
+- **判据**（按这个顺序查，别一上来就怀疑 responder）：
+  1. `cat /sys/class/power_supply/usb/online` —— **0 ⇒ 没 VBUS ⇒ 是物理问题，MTP 无从谈起**；
+     （SPEC §5 第 1 条：**判外部供电用 `usb/online` + `battery/status`**，`ac/online` 不可靠）
+  2. `cat /sys/class/udc/*/state` —— **`not attached`** ⇒ 主机没接上；
+  3. 主机侧 `system_profiler SPUSBDataType` —— 连都没有 ⇒ 枚举没发生；
+  4. 以上都正常 ⇒ 才轮到查 `ps | grep -F mtp-server` 与 gadget 函数。
+  ⚠ 另注：**本机「开着插电 ≈ 白插、关机才充得进去」**（SPEC §5 第 18 条），
+  所以**「没在充电」不能单独当 USB 没插好的证据**，要跟 `usb/online` 一起看。
+- **处置**：换一根**确实能充电**的线（数据+电源都通的），直插 Mac 别走无供电 hub；
+  插上后让设备侧 `usb/online` 变 1，再看主机枚举。
+  ⚠ **别调 `/opt/script/start_mtp.sh`**：它会 `rm -rf` 再重挂 gadget function +
+  `mount -a` + 写 UDC ⇒ 那是一次 USB 重新枚举（内核端本来就好好的 ⇒ 不必要的风险）。
+- **证据**：2026-12-12 真机保命模式那轮的全部读数（见上）＋ 熔断 trip 本身
+  **已验证成功**（`/user/r7s_boot.log`：`fuse: streak=2 recorded` →
+  `life mode: link fuse tripped (streak=2), telnetd+guard only` →
+  `life mode: link recovered -> the normal path returns on the NEXT boot`），
+  telnet 2323 全程可达 ⇒ **熔断的保命模式不依赖 MTP 也能活**。
+- **首记**：2026-12-12。
+
 ---
 
 ## 6. 怎么往这份文档里加东西

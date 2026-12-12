@@ -298,7 +298,15 @@ def run_scenario(name, wrapper_text, *, marker=False, guard=True,
                                 stderr=subprocess.PIPE, text=True, env=env,
                                 start_new_session=True)
         try:
-            _, err = proc.communicate(timeout=4)
+            # ⛔ **这个超时是「判据」，不是「上限」**（2026-12-11 订正）：
+            #   超时 ⇒ 进程**还活着** ⇒ 记成 blocked（KOReader 那条正常路径）。
+            #   ⇒ 如果机器忙、脚本只是**晚了几秒**才正常退出，也会被这个超时
+            #   误判成「还在驻留」⇒ 场景断言失败（2026-12-11 真出现过一次
+            #   22/23，单独重跑又是 23/23 ⇒ **flaky 闸门**）。
+            #   ⇒ 判据应该是「到点它**还**活着吗」，而不是「它**没**在 4 s 内退出」。
+            #   ⇒ 给到 15 s：正常退出的场景无论多慢都会等到；只有真的驻留
+            #      （沙箱里的 chooser 桩是 `sleep 30`）才会撞到这个上限。
+            _, err = proc.communicate(timeout=15)
             blocked = False
             rc = proc.returncode
             stderr = (err or "").strip()
@@ -313,7 +321,21 @@ def run_scenario(name, wrapper_text, *, marker=False, guard=True,
 
         # Detached subshells (the degraded fallback) keep running after the
         # main shell execs the factory, so give them time to finish writing.
+        # ⚠ **固定 sleep 是机器忙时的 flaky 来源**（同上）：子 shell 还没写完
+        #   trace 我们就读了 ⇒ 少一条 EFFECT ⇒ 场景断言失败。
+        #   ⇒ 保留 1.5 s 的下限（正常情况够），再加一段「等 trace 稳定」的轮询。
         time.sleep(1.5)
+        settle_deadline = time.time() + 8.0
+        last_size = -1
+        while time.time() < settle_deadline:
+            try:
+                size = os.path.getsize(trace)
+            except OSError:
+                size = 0
+            if size == last_size:
+                break          # 连续两次读数相同 ⇒ 不再增长了
+            last_size = size
+            time.sleep(0.2)
 
         effects = []
         if os.path.exists(trace):
