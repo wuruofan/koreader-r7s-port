@@ -1124,7 +1124,7 @@
 - **处置**：**用通配符绕开中文**：`/user/.*/` 匹配所有隐藏目录，
   `find /user -maxdepth 2 -type d -name '.*'` 列出隐藏目录，
   再 `find "$d" -maxdepth 1 -type f -name '*.ttf'` 列字体 ——
-  全程**不出现一个中文字符**（见 `build/r7s/koreader-port/fonts-install.sh`）。
+  全程**不出现一个中文字符**（见 `build/r7s/koreader-port/apply.sh` §1j 的字体安装段）。
   ⚠ 用 `for f in $(find ...)` 会有**分词**问题（文件名含空格就断）⇒
   用 `while IFS= read -r f` 从临时文件读（顺带避免管道子 shell 吃掉计数器）。
 - **证据**：2026-12-11 真机 `ls -l /user/.*/*.ttf` 打出 `??????`，
