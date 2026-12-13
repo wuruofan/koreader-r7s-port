@@ -251,6 +251,21 @@ KOReader 里的 weread 插件（整本下载、绕过会员体系缓存内容）
 
 更完整的事实见 [`docs/07-hardware/SPEC-device-facts.md`](docs/07-hardware/SPEC-device-facts.md)。
 
+## 文档范围
+
+本仓库是维护者私有仓的公开子集，只发布「让机主把机器用起来」需要的那部分。方案
+（`docs/plans/`）、评审（`docs/reviews/`）、会话交接（`docs/handoff/`）、工作日志
+（`notes/`）和 agent 约定（`.agents/skills/`）留在私有仓里，不随发布出去。
+
+所以正文里偶尔会出现这些路径，在本仓库里点不开。那不是链接坏了，是那部分没公开。
+公开出来的结论都在这几篇：设备事实的完整版是
+[`SPEC-device-facts.md`](docs/07-hardware/SPEC-device-facts.md)，开机链规范是
+[`SPEC-boot-sequence.md`](docs/07-hardware/SPEC-boot-sequence.md)，踩坑总账是
+[`traps-and-pitfalls.md`](docs/traps-and-pitfalls.md)，干活流程在
+[`runbooks/`](docs/runbooks/README.md)，移植细节在
+[`06-koreader-port/`](docs/06-koreader-port/)。另有两份专题规范（网络单主原则、前光与电池）
+暂时没有公开。
+
 ## 自己动手改
 
 ```bash
@@ -290,12 +305,7 @@ tools/                   安装器、干跑检查、漂移检查、设备通道�
 docs/                    结论与方案：07-hardware 是设备事实，06-koreader-port 是移植文档
 ```
 
-本仓库是维护者私有仓的公开子集。文档里出现的 `docs/plans/`、`docs/reviews/`、
-`docs/handoff/`、`notes/`、`.agents/skills/` 等路径属于方案、评审和取证过程记录，
-按发布口径不进公开仓。结论本身都在本仓库的 `docs/` 里：设备事实的完整版是
-[`SPEC-device-facts.md`](docs/07-hardware/SPEC-device-facts.md)，踩坑总账是
-[`traps-and-pitfalls.md`](docs/traps-and-pitfalls.md)，干活流程是
-[`runbooks/`](docs/runbooks/README.md)。
+看不到的目录见上文「文档范围」。
 
 ## 隐私
 
