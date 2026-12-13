@@ -5,6 +5,15 @@
 
 ## 未发布（v1.1.0）— 2026-12-13
 
+### 文档：写清 Windows 上的实际门槛
+
+- 只说「Windows 没验证过」不够，读者不知道卡在哪。`INSTALL.md` 现在列出四处依赖：
+  打包与取插件要走 `sh`；`curl`/`unzip`/`shasum`/`tar` 的到位情况；主动模式 FTP 需要
+  设备能连回电脑；`r7s_find.py` 用的 `route`/`ifconfig`/`arp` 在 Windows 上不存在。
+- 点出一个会静默半失败的组合：WSL2 默认 NAT 时，`ftplib` 会把 `172.x` 写进 `PORT` 命令，
+  设备连不回来 ⇒ 表现成「能注入、能拿 root、文件拉不回」。给了两条出路（Win11 的
+  `networkingMode=mirrored`，或 Git Bash 补齐工具），并注明都未在真机验过。
+
 ### 字体许可补全，`NOTICE` 的授权归属订正
 
 - **两个随仓分发的字体以前没有许可文本。** 霞鹜文楷是 SIL OFL 1.1，要求随字体附带
