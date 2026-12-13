@@ -31,6 +31,7 @@
 | [`publish-public-repo.md`](publish-public-repo.md) | 要把改动同步到公开仓 | `python3 tools/r7s_update.py publish --build --push --repo <URL>` |
 | [`new-device-bootstrap.md`](new-device-bootstrap.md) | **新用户从零开始**，或换了一台机器 | `python3 tools/r7s_install.py --stock --host <IP>` |
 | [`device-tidy.md`](device-tidy.md) | `/user` 堆了开发期产物，要收拾又不敢乱删 | `python3 tools/r7s_install.py --host <IP> --check` |
+| [`host-environment.md`](host-environment.md) | 换电脑、用 Windows 或虚拟机，不确定装机会不会卡住 | `command -v sh curl unzip shasum tar` |
 
 ## 公共前置：闸门套件
 

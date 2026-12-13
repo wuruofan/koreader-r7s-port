@@ -17,24 +17,13 @@
 | 大约 30 到 45 分钟 | 大部分时间在等下载 |
 | 两次需要人在设备旁边 | ① 开机后连 WiFi、开「WiFi 传输」；② 装机完成后重启那一下 |
 
-Windows 没有验证过，也不是「装了 Python 就能跑」。代码里有这几处依赖 Unix 工具：
+Windows 没有验证过，也不是「装了 Python 就能跑」：装机时要调 `sh` 脚本、要用主动模式的
+FTP（数据连接由设备连回电脑），另外有几条命令在 Windows 上根本不存在。能不能用取决于你
+怎么配环境，逐项清单、网络要求和几种可行组合见
+[`docs/runbooks/host-environment.md`](docs/runbooks/host-environment.md)。
 
-| 依赖 | 用在哪 | Windows 上 |
-|---|---|---|
-| `sh` | 装机时调 `build/r7s/make-dist.sh` 打包、调 `weread-fetch.sh` 取插件 | 没有。要靠 Git Bash 或 WSL |
-| `curl` `unzip` `shasum` `tar` | 上面两个脚本下载、解包、核对摘要；`tar czf` 由装机脚本自己打包 | Win10 起自带 `curl` 和 `tar`；`unzip`、`shasum` 要确认存在（Git Bash 里一般都有） |
-| 主动模式 FTP | 厂商 `pure-ftpd` 关掉了被动模式，数据连接由设备连回电脑 | 防火墙要放行；WSL2 默认 NAT 下设备连不回来 |
-| `route -n get` `ifconfig` `arp -an` | `tools/r7s_find.py` 自动找设备 | 这些命令不存在，只能用 `--host <IP>` |
-
-WSL2 那条值得单独说。它默认是 NAT，控制连接的本机地址是 `172.x`，而 Python 会把这个地址写进
-FTP 的 `PORT` 命令（`ftplib.makeport()` 取的就是控制连接的本机地址），设备根本连不过来。
-表现不是报错，而是「能注入、能拿到 root，但文件拉不回来」这种半失败。Windows 11 可以开
-`networkingMode=mirrored` 让 WSL 共用主机网络，或者干脆用 Git Bash 把 `unzip`、`shasum`
-补齐。这两种组合我都没有在真机上验过。
-
-建议：第一次装机（`--stock` 要改引导位）用 macOS 或 Linux，真出问题时少一层变量。已经装过、
-2323 通了的设备，Windows 上做日常维护是够的：`tools/r7s_shell.py` 和 `tools/r7s_backup.py`
-是纯 Python，显式给 `--host` 就行。
+一句话：第一次装机用 macOS 或 Linux；已经装过、2323 通了的设备，Windows 上用
+`tools/r7s_shell.py` 和 `tools/r7s_backup.py` 做日常维护是够的（纯 Python，给 `--host`）。
 
 ---
 
