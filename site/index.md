@@ -112,6 +112,12 @@ python3 tools/r7s_backup.py --host <刚才记下的IP> --backend http
 用不用、用哪个账号，风险自负；不想要就加 <code>--no-plugin</code>，KOReader 本体照常装。
 </div>
 
+<div class="notice warn">
+<strong>它靠厂商固件里的一个漏洞拿 root。</strong>原厂设备没有命令通道，脚本是借「WiFi 传输」
+的上传处理拿到 root 的（原理和约束在 INSTALL 的第 3 节）。这个漏洞对所有同型号设备都成立，
+所以这条命令只该对着你自己的设备跑，不要拿它去碰别人的机器。
+</div>
+
 ```bash
 # ① 建议先写好维护通道的口令（文件内容就是口令本身）
 printf '%s' '你的口令' > /tmp/r7s.pass && chmod 600 /tmp/r7s.pass

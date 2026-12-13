@@ -55,6 +55,16 @@ ALLOWED_LARGE = {
     "build/r7s/koreader-port/fonts/LXGWWenKaiScreen.ttf",
     "build/r7s/koreader-port/fonts/HarmonyOS_Sans_Regular.ttf",
 }
+# fonts/ 目录里允许出现在公开仓的文件：两个字体 + 它们的许可全文 + 说明。
+# 方正两款没有开源授权，已由 publish-manifest.tsv 的 exclude 规则挡掉。
+ALLOWED_FONT_FILES = {
+    "LXGWWenKaiScreen.ttf",
+    "HarmonyOS_Sans_Regular.ttf",
+    "README.md",
+    "LICENSE-LXGWWenKaiScreen-OFL-1.1.txt",
+    "LICENSE-HarmonyOS-Sans.txt",
+}
+
 # 文档里当例子用的假 MAC —— 不是任何设备的身份，放行
 ALLOWED_SAMPLE_MACS = {
     "00:00:00:00:00:00",   # 空 MAC
@@ -233,8 +243,7 @@ def audit(chosen: dict[str, str], excluded, scrub_rules, contents: dict[str, str
         if size > MAX_FILE_BYTES and src not in ALLOWED_LARGE:
             problems.append(f"[体积] {src} 有 {size/1048576:.1f} MB，超上限")
     fonts = {Path(d).name for d in chosen.values() if "/fonts/" in d}
-    allowed_fonts = {"LXGWWenKaiScreen.ttf", "HarmonyOS_Sans_Regular.ttf", "README.md"}
-    for f in sorted(fonts - allowed_fonts):
+    for f in sorted(fonts - ALLOWED_FONT_FILES):
         problems.append(f"[许可] 字体 {f} 不在允许清单里")
     return problems
 
@@ -419,8 +428,7 @@ def check_repo() -> list[str]:
             problems.append(f"[敏感] {path} 里出现 MAC 形态的串 `{m.group(0)}`")
             break
     fonts = {Path(p).name for p in tracked if "/fonts/" in p}
-    allowed_fonts = {"LXGWWenKaiScreen.ttf", "HarmonyOS_Sans_Regular.ttf", "README.md"}
-    for f in sorted(fonts - allowed_fonts):
+    for f in sorted(fonts - ALLOWED_FONT_FILES):
         problems.append(f"[许可] 字体 {f} 不在允许清单里")
     return problems
 

@@ -15,6 +15,9 @@ KOReader 在设备上的字体目录 = **`/user/koreader/fonts/`**
 | `HarmonyOS_Sans_Regular.ttf` | 146,616 | `48d656ed53e13d664de5cfdc7d3c438a` | ✅ **已装机并验过**（同上） |
 | `LXGWWenKaiScreen.ttf` | 19,036,974 | `a95540aab2120218f88845933366b094` | ✅ **已装机并验过**（同上） |
 
+> 方正两款只在本机的开发目录里，**不随仓库发布**（商业字体，再分发需授权，见文末「授权」）。
+> 公开仓里这个目录只有 HarmonyOS Sans 和霞鹜文楷两款。
+
 **装机方式（2026-10-29 实做）**：Mac 侧 `python3 -m http.server` 托管 `/tmp/ko-port/fonts/`，
 设备 `wget -O /tmp/fN.ttf` 逐个下到 tmpfs，再 `cp` 进 `/user/koreader/fonts/` 并 `sync`，
 **逐个 md5 复验**（`/user` 在 eMMC 上、且这台机器的 SD 卡正在刷 RTO 错误 ⇒ 必须复验，不能只看 `ls`）。
@@ -68,12 +71,25 @@ local t = p:load()
 
 ⇒ 详见 `docs/07-hardware/SPEC-device-facts.md` §5 第 30 条。
 
-## ⚠️ 授权（License）：没记录，将来开源前必须先理清
+## 授权（License）
 
-- 本目录**没有**任何授权文件，仓库根目录也**没有** `LICENSE`。
-- 方正两款（`FangZhengShengShiKaiShuJianTi-Da-2.ttf`、`FZJuZhenXinFang-R-JF.ttf`）是
-  **方正字库的商业字体**，公开授权通常是**个人/非商业用途**；
-  霞鹜文楷（`LXGWWenKaiScreen.ttf`）是 SIL OFL；HarmonyOS Sans 随附自由授权。
-- **当前仓库是 private** ⇒ 暂不构成对外分发。
-  但**一旦要开源 / 给他人分发**，方正这两款必须先取得授权或从仓库移除。
-- 这份清单只记录**文件事实**（大小/md5/装机状态）；**授权条款未经核实**，别当结论用。
+随本仓库发布的只有两款字体，许可全文就放在它们旁边：
+
+| 字体 | 许可 | 全文 |
+|---|---|---|
+| `LXGWWenKaiScreen.ttf`（霞鹜文楷屏幕版） | SIL Open Font License 1.1，保留名「霞鹜」「霞鶩」「落霞孤鹜」「落霞孤鶩」「LXGW」 | `LICENSE-LXGWWenKaiScreen-OFL-1.1.txt` |
+| `HarmonyOS_Sans_Regular.ttf` | HarmonyOS Sans Fonts License Agreement（华为 & 汉仪） | `LICENSE-HarmonyOS-Sans.txt` |
+
+两份文本的来源：霞鹜文楷取自上游仓库 `lxgw/LxgwWenKai` 的 `OFL.txt`（2026-12-13 取）；
+HarmonyOS Sans 是随字体分发的许可副本。字体文件内嵌的版权行（`Copyright 2021 Huawei Device Co., Ltd.`
+与 `Huawei Device Co., Ltd & Hanyi Fonts`）是从 `name` 表读出来的，与上述文本一致。
+
+条款要点（以全文为准）：
+
+- OFL 1.1：可自由使用、修改、捆绑再分发，也可随软件一起分发；改过的衍生版本必须同样以 OFL 发布，
+  且不能再使用保留名。我们不修改这个字体文件。
+- HarmonyOS Sans：允许原样（unmodified）嵌入、打包、再分发，不得单独售卖字体文件，**不得修改**；
+  必须显著声明使用了该字体，并保留版权声明与协议全文。仓库根目录的 `NOTICE` 承担这项声明。
+- 方正两款（`FangZhengShengShiKaiShuJianTi-Da-2.ttf`、`FZJuZhenXinFang-R-JF.ttf`）**不随本仓库发布**：
+  它们是不开源的商业字体，再分发需要单独授权。`apply.sh` §1j 装的是 `fonts/*.ttf` 全量，
+  自己把字体放进这个目录才会装到自己的设备上。

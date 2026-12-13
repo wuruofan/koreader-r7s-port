@@ -34,13 +34,17 @@ KOReader 的上游贡献者名单见其仓库的 `AUTHORS` 文件。
 
 `build/r7s/koreader-port/fonts/` 下随本仓发布的字体：
 
-| 字体 | 许可 |
-|---|---|
-| `LXGWWenKaiScreen.ttf`（霞鹜文楷屏幕版） | SIL Open Font License 1.1 |
-| `HarmonyOS_Sans_Regular.ttf` | Apache License 2.0（华为 HarmonyOS Sans 免费商用条款） |
+| 字体 | 许可 | 许可全文（本仓库内路径） |
+|---|---|---|
+| `LXGWWenKaiScreen.ttf`（霞鹜文楷屏幕版） | SIL Open Font License 1.1（保留名「霞鹜」「LXGW」等） | `build/r7s/koreader-port/fonts/LICENSE-LXGWWenKaiScreen-OFL-1.1.txt` |
+| `HarmonyOS_Sans_Regular.ttf` | HarmonyOS Sans Fonts License Agreement（华为 & 汉仪） | `build/r7s/koreader-port/fonts/LICENSE-HarmonyOS-Sans.txt` |
 
-其余中文字体（如方正系列）**不在本仓库发布**：其再分发需单独授权。
-需要时请自行安装，或见 `build/r7s/koreader-port/fonts/README.md`。
+HarmonyOS Sans 的协议要求「在软件中显著声明使用了该字体，并保留版权声明与协议全文」。
+这份 NOTICE 与 `build/r7s/koreader-port/fonts/README.md` 就是那项声明：本仓库分发的是该字体**未经修改**的原件，
+版权归 Copyright 2021 Huawei Device Co., Ltd. 与汉仪字库。霞鹜文楷的版权与保留名见其许可全文。
+
+其余中文字体（如方正系列）**不在本仓库发布**：它们是没有开源授权的商业字体，
+再分发需单独取得授权。需要时请自行安装。
 
 ## 设备厂商素材
 
@@ -53,6 +57,9 @@ KOReader 的上游贡献者名单见其仓库的 `AUTHORS` 文件。
 
 ## 研究与取证
 
-部分文档记录了设备的安全面分析与 CVE 逐条判定（CVE 数据库来自
-美国 NVD 的公开数据集）。这些内容以**事实记录**为目的，
-不含通用攻击工具，也不针对任何第三方设备。
+安全面测绘、CVE 逐条判定与漏洞利用的原始记录**不在本仓库发布**，留在维护者的私有仓里。
+本仓库只保留「让机主把自己的设备用起来」所必需的部分：设备事实
+（`docs/07-hardware/SPEC-device-facts.md`）、踩坑记录（`docs/traps-and-pitfalls.md`）
+和装机工具。装机工具里确实包含一段利用厂商上传漏洞拿 root 的代码
+（`tools/r7s_shell.py` 的 `--backend http`），因为原厂设备没有别的命令通道；
+它的用途仅限你自己的设备。

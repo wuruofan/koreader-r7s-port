@@ -31,6 +31,15 @@ Usage
 
 Exit code 0 = the command ran (its output is on stdout).  `--push` prints
 the device-side md5; `--pull` writes the bytes out.
+
+Scope
+-----
+The HTTP backend abuses a command injection in the vendor's upload handler
+(`onupload.lua`).  That flaw exists on every device of this model, not just
+yours, and running this backend hands a root shell to whoever runs it.  Use it
+only on a device you own, and turn the vendor "WiFi transfer" page off when you
+are done.  The telnet backend is the same story: you installed that shell
+yourself, on your own machine.
 """
 
 import argparse
