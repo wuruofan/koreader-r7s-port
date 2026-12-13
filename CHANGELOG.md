@@ -13,6 +13,9 @@
 - 点出一个会静默半失败的组合：WSL2 默认 NAT 时，`ftplib` 会把 `172.x` 写进 `PORT` 命令，
   设备连不回来 ⇒ 表现成「能注入、能拿 root、文件拉不回」。给了两条出路（Win11 的
   `networkingMode=mirrored`，或 Git Bash 补齐工具），并注明都未在真机验过。
+- 补齐 WSL 的几个事实：`networkingMode=bridged` 自 WSL 2.4.5 起已弃用；`mirrored` 需要
+  Windows 11 22H2（22621+）与 WSL 2.0.0+，且**仍受 Windows 防火墙约束**；桥接虚拟机反而
+  是入站不过 Windows 防火墙的那条路。附上 `wsl --version` / `winver` / `ip addr` 的判定法。
 - 细节搬到新 runbook [`docs/runbooks/host-environment.md`](docs/runbooks/host-environment.md)：
   逐个依赖的代码位置与各平台情况、主动模式 FTP 的判定方法、**Linux 虚拟机必须桥接**
   （NAT 与 host-only 都不行）以及双向连通性自测。`INSTALL.md` 只留摘要和指针。

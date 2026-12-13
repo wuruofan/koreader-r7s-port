@@ -80,23 +80,45 @@ wget -O- http://<虚拟机IP>:8000/ | head -3
 
 第 ② 步通了，主动模式 FTP 才有戏；不通就换桥接，别急着装机。
 
-## Windows 的三条路
+## Windows 的几种组合
 
-| 方案 | 工具链 | 网络 | 结论 |
+判断标准只有一个：**设备能不能主动连到你的电脑上某个端口**。工具链齐不齐是次要问题。
+
+| 方案 | 工具链 | 设备能不能连回来 | 结论 |
 |---|---|---|---|
-| Git Bash + 补 `unzip`/`shasum` | 齐（要确认 `shasum`、`unzip` 在） | 用主机网卡，地址是真的局域网 IP | 可行，防火墙要放行 `python.exe` 的入站监听 |
-| WSL2 默认（NAT） | 齐 | 控制连接地址是 `172.x`，设备连不回来 | **不要用**：注入能通、文件拉不回 |
-| WSL2 + `networkingMode=mirrored`（Win11） | 齐 | WSL 共用主机网络 | 理论上可行，未验证 |
-| WSL1 | 齐 | 共享主机网络栈 | 理论上可行，未验证 |
+| Git Bash + 补 `unzip`/`shasum` | 齐（确认 `shasum`、`unzip` 存在） | 能，用的就是主机网卡的真地址 | 最省事的一条；Windows 防火墙要放行 `python.exe` 的入站 |
+| WSL2 默认（NAT） | 齐 | 不能，地址是 `172.x` | **不要用**：注入能通、root 能拿、文件拉不回 |
+| WSL2 `networkingMode=mirrored` | 齐 | 能，但**仍受 Windows 防火墙约束** | 可行。前置：Windows 11 22H2（build 22621+）、WSL 2.0.0+ |
+| WSL1 | 齐 | 能，直接共用主机的网络栈 | 可行，但 WSL1 是旧架构，没有 systemd |
+| Linux 虚拟机 + 桥接 | 齐 | 能，虚拟机自己拿一个同网段地址 | 可行；好处是流量走虚拟交换机，**不经过 Windows 防火墙** |
+| Linux 虚拟机 + NAT | 齐 | 不能，`10.0.2.x` | 不行 |
+| WSL2 `networkingMode=bridged` | — | — | 不要用，这个模式在 WSL 2.4.5 起已弃用 |
 
-WSL 的镜像网络模式写在 `%UserProfile%\.wslconfig`：
+所以「虚拟机不如 WSL」这个判断只在一种情况下成立：你有 Windows 11 22H2 以上、愿意开
+mirrored、并且接受 Windows 防火墙仍管着 Linux 的监听端口。反过来说，桥接虚拟机有一个
+WSL 给不了的好处——它的入站连接不经过 Windows 防火墙，少一个排查面。
+
+先确认自己在哪个模式，别猜：
+
+```powershell
+wsl --version                 # 看 WSL 版本，mirrored 需要 2.0.0+
+winver                        # 看 Windows 版本，mirrored 需要 22H2（22621+）
+```
+
+```bash
+# 在 WSL 里
+ip -4 addr show              # 172.x / 10.x ⇒ 还是 NAT；看到你 Windows 的 LAN 地址 ⇒ 已 mirrored
+```
+
+镜像网络模式写在 `%UserProfile%\.wslconfig`：
 
 ```ini
 [wsl2]
 networkingMode=mirrored
 ```
 
-改完 `wsl --shutdown` 再进。
+改完 `wsl --shutdown` 再进。注意 mirrored 模式下 Windows 防火墙依然生效，设备连过来的
+那个端口要放行；出问题先看 Windows 防火墙，不要先怀疑设备。
 
 ## 建议
 
@@ -105,8 +127,10 @@ networkingMode=mirrored
 - **已经装过、2323 通了的设备**，Windows 上做日常维护是够的：`tools/r7s_shell.py` 和
   `tools/r7s_backup.py` 是纯 Python，显式给 `--host` 即可，不碰 `sh`，也不碰
   `r7s_find.py`。
-- **想省事又只有 Windows**：跑一个桥接网络的 Linux 虚拟机。装机和验收都在虚拟机里做，
-  设备看到的是一台同网段的 Linux 机器。
+- **只有 Windows、又必须装机**：优先级从轻到重是 ①Git Bash 补齐 `unzip`/`shasum`
+  ②Win11 22H2+ 开 WSL2 mirrored ③WSL1 ④桥接的 Linux 虚拟机。虚拟机最重，但它的入站
+  连接不过 Windows 防火墙，排查时少一个变量；WSL2 的默认 NAT 与已弃用的 bridged 模式
+  都不要用。四种组合都没有实测过。
 
 ## 这篇文档的状态
 
