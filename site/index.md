@@ -3,6 +3,28 @@ title: 装机向导
 layout: default
 ---
 
+<style>
+/* 风险提示框 —— minima 主题没有 .notice 这套类。
+   不写样式的话，页面上最重要的那几段提示会和正文长得一模一样（2026-12-13 补）。 */
+.notice {
+  margin: 1.1em 0;
+  padding: 0.85em 1.05em;
+  border-left: 4px solid #3b7dd8;
+  border-radius: 3px;
+  background: #f1f6fc;
+}
+.notice.warn {
+  border-left-color: #d9534f;
+  background: #fdf2f1;
+}
+.notice p:first-child { margin-top: 0; }
+.notice p:last-child { margin-bottom: 0; }
+@media (prefers-color-scheme: dark) {
+  .notice { background: #14213a; }
+  .notice.warn { background: #2d1719; }
+}
+</style>
+
 # 国文 R7s 装机向导
 
 > 这一页是给**第一次装**的人看的：一步一步，每一步都有「做完了长什么样」。
@@ -11,6 +33,9 @@ layout: default
 <div class="notice">
 <strong>全程约 30–45 分钟，其中两次要人在设备旁边。</strong>
 装完这台设备会：开机自动联网、开机自动进 KOReader。
+<br>
+<b>那条「从原厂状态一条命令装完」的路径还没在真正的原厂设备上整机验过</b>
+⇒ 第 3 步之前请先读一下上面的风险提示。
 </div>
 
 <div class="notice warn">
@@ -62,7 +87,7 @@ python3 tools/r7s_backup.py --host <刚才记下的IP> --backend http
 （里面有实测 md5 和**万一设备起不来时怎么放回去**的命令）。
 
 <div class="notice warn">
-<strong>为什么必须排在建机前面：</strong>
+<strong>为什么必须排在装机前面：</strong>
 下一步会替换 <code>/opt/script/startqpe</code> —— 那是开机脚本的最后一行，
 也是唯一会启动 telnetd 的文件。它坏了，设备开机既没网络也没界面，而 USB 口
 只能当 U 盘用，给不了命令行 ⇒ 只能有人到设备跟前。<b>这份快照请留在电脑上</b>：
@@ -75,6 +100,14 @@ python3 tools/r7s_backup.py --host <刚才记下的IP> --backend http
 ---
 
 ## 第 3 步 · 在电脑上：跑一条命令
+
+<div class="notice warn">
+<strong>先说清这条路的风险等级：</strong>下面这条 <code>--stock</code> 命令（从原厂状态
+一条命令装完）<b>从未在一台真正的原厂设备上整机跑通过</b> —— 整条链路只在离线的
+「假原厂设备」（厂商 web server + FTP 的本地替身）上验过传输层。
+设备参数、显示方向、拿 root 的方式都是真机实测的；但<b>第一次在原厂机上跑它，
+风险比在已经装过的设备上跑高</b>。所以第 2 步的快照别跳 —— 它是你的退路。
+</div>
 
 ```bash
 # ① 建议：先写好维护通道的口令（文件内容就是口令本身）

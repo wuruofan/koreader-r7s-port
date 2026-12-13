@@ -4,11 +4,20 @@
 # 而 Pages 要的是**一个网站**。两者混在一起会让 Jekyll 把 100 多个 md 都编译成
 # 页面，而那些文档之间的相对链接在站点里会失效。
 #
-# ⇒ 只编译 site/ 这一个目录，其余文件原样拷过去（include 列表里没写到的
-#    就不会进 _site）。
+# ⇒ **只有 site/index.md 带 front matter ⇒ 只有它会被渲染成页面**；
+#    其余文件（docs/、tools/、build/…）Jekyll 默认会**原样拷进 _site**，
+#    所以「不想被拷进去」要写进下面的 `exclude`（不是 `include`）。
 
 title: 国文 R7s 装机向导
 description: 把 KOReader 装到国文 R7s 电子书阅读器上：开机自动联网、开机自动进阅读器。
+
+# ⚠️ **必须写 `repository`**（2026-12-13 修）：
+#    `github-pages` gem 自带的 `jekyll-github-metadata` 插件在构建时要认出
+#    「这是哪个仓」⇒ 缺它就直接报
+#    `No repo name found. Specify using PAGES_REPO_NWO … or 'repository' in your configuration`
+#    ⇒ **Pages 构建连续失败两次（2026-12-08、2026-12-10），站点从未部署成功**。
+#    写死仓名是刻意的：这个 _config.yml 只服务于**公开仓**，仓名不会变。
+repository: wuruofan/koreader-r7s-port
 
 # ⚠️ **baseurl 必须写**：这个仓是**项目页**（不是用户主页）⇒ 站点挂在
 #    https://wuruofan.github.io/koreader-r7s-port/ 下面。
@@ -43,6 +52,13 @@ exclude:
   - CHANGELOG.md
   - LICENSE
   - NOTICE
+  # 只发布**一页** ⇒ 源码目录不进产物。
+  # （Jekyll 的 exclude 只影响构建产物，不影响仓库里的文件。）
+  # 不写这几条的话，Jekyll 会把 docs/、tools/、build/ 原样拷进 _site，
+  # 站点就能按 /tools/xxx.py、/docs/… 这种 URL 直接访问到它们。
+  - docs
+  - tools
+  - build
 
 defaults:
   - scope:

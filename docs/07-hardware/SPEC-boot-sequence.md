@@ -206,7 +206,7 @@ wrapper 只管得住**自己拉起**的那一个 KOReader。手动起的（telne
 ## 5. 重启后验收（「能连上」不算验收）
 
 1. **建链时间不比基线差** —— 基线（2026-10-19 / 复现于 2026-12-08）：`up=21s` 拿到 IP（`up=25s` 有 wlan0+supplicant）；
-2. **md5 复验**：两个文件都要对 —— `/opt/script/startqpe` == **仓库里的 shim**（当前 `24427acc…`）、`/user/r7s_startqpe.sh` == **仓库里的 wrapper**（当前 `dd023401…`）。
+2. **md5 复验**：两个文件都要对 —— `/opt/script/startqpe` == **仓库里的 shim**（当前 `24427acc…`）、`/user/r7s_startqpe.sh` == **仓库里的 wrapper**（当前 `068f5fd…`）。
    ⚠️ **文档里的 md5 是「上次装机时的快照」，会漂**（见 `docs/traps-and-pitfalls.md` T-63）⇒ 每次装机后**现查**：
    `md5sum /opt/script/startqpe /user/r7s_startqpe.sh` 对 `md5 -q build/r7s/startqpe-shim.sh build/r7s/startqpe-wrapper.sh`；
 3. **本次启动真写了日志** —— `/user/r7s_boot.log` 的时间戳必须覆盖本次 uptime，且**开头两行**是 `startqpe shim: exec /user/r7s_startqpe.sh` ＋ `wrapper start uptime=…`。⚠️ **uptime 很小而日志没更新 = 跑的还是旧文件**，这是最容易被漏掉的失败形态；
@@ -271,6 +271,29 @@ review 修完的 shim（`24427acc…`）装好后**必须**跑一次真开机才
 
 ⚠️ 日志里的 `telnetd backdoor started (login=/bin/sh)` **带 login 字段** ⇒ 这是新 wrapper 的日志格式（旧版没有这段）⇒ 新 wrapper 确实在跑。
 （`aw=off` 不是回归：那是 keepawake 闸门跟随**外接电源**的状态，设备此刻在放电 ⇒ 闸门按设计关闭。）
+
+### 5.1c 2026-12-12 的实跑记录（**熔断 trip 路径第一次在真机上跑通**）
+
+⚠ **造状态，不造故障**：只写了 `/user/r7s_link_fail.n` = `1 old-boot-id 0`，
+**没碰 WiFi 配置、没 down 网卡、没删 `wpa_supplicant.conf`** ⇒ telnet 2323 全程可达。
+
+| 判据 | 实测 |
+|---|---|
+| 装入的版本 | wrapper `068f5fd…`（含武装闸门）、guard `5b88cbf…`；md5 双侧核对过，设备端 busybox `sh -n` 两个都 rc=0 |
+| 回退件 | `.bak` 与 `.bak-pre20261212` 都刷成 **12-10 那版**（`8d653afe…` / `dd023401…`）；更老的 12-07 那版留在 `.bak-pre20261210-205416` |
+| 引导位 | `/opt/script/startqpe` = `24427acc…`、`.bak` = `781682c4…` ⇒ **全程没动** |
+| **trip 那一开机（10:47:18）** | `fuse: streak=2 recorded (boot_id=18539e90-…)` → `life mode: link fuse tripped (streak=2), telnetd+guard only` → `mtp responder already started this boot -> left alone` → `life mode: USB file channel available (MTP root = /user …)` |
+| 屏上 | **只有开机进度条**（保命模式不 exec 原厂、不进选择器 ⇒ 没有 KOReader 也没有原厂界面）⇒ 与设计一致 |
+| 链路 | guard 仍 `--no-qpe`；约 120 s 后 `life mode: link recovered -> the normal path returns on the NEXT boot` ⇒ guard 删掉 `/user/r7s_life_mode` |
+| 账 | `/user/r7s_link_fail.n` = `2 18539e90-…`、`/user/r7s_link_ok` = `18539e90-… 1 1 26` ⇒ **下次开机 streak 归零** |
+| **回来那一开机（10:58:03）** | `fuse: streak=0 recorded (boot_id=38ad7067-…)` → `remembered choice = koreader -> starting KOReader directly` ⇒ **回正常路径**，`reader.lua` pid 1495 在跑 |
+| 收尾 | 熔断开关按 12-10 的决定**恢复关**（删 `/user/r7s_link_fuse_on`）＋ 清掉陈旧计数；`/user/r7s_link_armed` 留着（开关关时是惰性的） |
+| 稳定 | 2026-12-13 08:46 复查：`up=78534s healthy carrier=1 ip=192.168.1.8 kills=0 pfail=0s heals=0 mode=solo` ⇒ 回来后 **21.8 h 零自愈零误杀** |
+| 遗留 | **「900 s 交还」那条仍无真机证据**（要它发生必须真的断链 ⇒ AGENTS §0.1 不许人不在场时做）；离线由模拟器场景 T 覆盖。**MTP 主机端仍没验成**（12-12 那次卡在物理层：`usb/online=0`、UDC `not attached` ⇒ VBUS 没到设备，见 **T-69**） |
+
+> ⚠ **保命模式里电源键短按没用**（接电源键的是 Qtopia 用户态，它没起）⇒ 只能**长按 ≥6 s 硬件断电**
+> （PMIC 路径，不依赖用户态）⇒ 等 ~20 s ⇒ 短按 ~1 s 上电。
+> ⚠ 保命模式里**看不到「正在关机」提示**（那屏是 KOReader 画的，KOReader 没起）⇒ **别拿「没提示」当没断电**。
 
 ### 5.2 兜底分支的影子测试（2026-12-08 21:35–21:36，22:29–22:38 重跑并入库）
 
