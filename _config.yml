@@ -26,6 +26,11 @@ repository: wuruofan/koreader-r7s-port
 #    （维护者自己有一个 GitHub.io 个人主页，所以这里只能是二级页面。）
 baseurl: "/koreader-r7s-port"
 
+# ⚠️ **`url` 也要写**（2026-12-13 补）：不写的话 jekyll-seo-tag 生成的
+#    canonical / og:url / feed 地址会变成 `https://github.com/koreader-r7s-port/`
+#    （**少了 owner**）⇒ 页面被分享或预览时指向一个不存在的仓。
+url: "https://wuruofan.github.io"
+
 # 不做 permalink 魔法：唯一的页面就是 site/index.md ⇒ /
 # ⚠️ 全局 `permalink` 只管 **posts**，**对页面无效**（页面的 URL 由源路径决定：
 #    site/index.md ⇒ /site/）。要它落在站点根，得在**页面的 front matter** 里写
