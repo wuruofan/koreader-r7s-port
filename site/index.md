@@ -8,13 +8,17 @@ permalink: /
 
 <style>
 /* 风险提示框。minima 主题没有 .notice 这套类，不写样式的话，最重要的那几段
-   提示会和正文长得一模一样。 */
+   提示会和正文长得一模一样。
+   ⚠️ 这里不要用 prefers-color-scheme 只换背景色：这个版本的 minima 没有深色
+   皮肤，页面底色始终是白的，光把框换成深色只会得到「深底深字」，手机上读不清。
+   所以颜色固定为浅底深字。 */
 .notice {
   margin: 1.1em 0;
   padding: 0.85em 1.05em;
   border-left: 4px solid #3b7dd8;
   border-radius: 3px;
   background: #f1f6fc;
+  color: #1f2733;
 }
 .notice.warn {
   border-left-color: #d9534f;
@@ -22,10 +26,6 @@ permalink: /
 }
 .notice p:first-child { margin-top: 0; }
 .notice p:last-child { margin-bottom: 0; }
-@media (prefers-color-scheme: dark) {
-  .notice { background: #14213a; }
-  .notice.warn { background: #2d1719; }
-}
 </style>
 
 # 国文 R7s 装机向导
