@@ -52,9 +52,14 @@ permalink: /
 | 需要 | 说明 |
 |---|---|
 | 一台国文 R7s | 型号 `epd78a`，屏幕背面或包装上能看到 |
-| 一台电脑 | macOS 或 Linux，要能跑 Python 3.8 以上 |
+| 一台电脑 | macOS 或 Linux，要能跑 Python 3.8 以上。Windows 见下面的说明 |
 | 同一个 WiFi | 电脑和设备连同一个路由器或热点 |
 | 30 到 45 分钟 | 大部分时间在等下载 |
+
+Windows 没有验证过。装机时要调 <code>sh</code> 脚本，还要用主动模式的 FTP（数据连接由设备
+连回电脑），环境配不对的表现是「能拿到 root、文件拉不回来」，而不是报错。逐项要求、怎么判断
+自己处在哪种网络模式，见
+<a href="https://github.com/wuruofan/koreader-r7s-port/blob/main/docs/runbooks/host-environment.md">docs/runbooks/host-environment.md</a>。
 
 ---
 

@@ -74,6 +74,10 @@ KOReader 本体用官方包，本仓库是它的**移植层**：设备适配、�
 
 全程大约 30 到 45 分钟，其中两次需要人在设备旁边。
 
+电脑用 macOS 或 Linux 都行。Windows 要看环境怎么配：装机要调 `sh` 脚本，还得用主动模式的
+FTP（数据连接由设备连回电脑），配不对会表现成「能拿到 root、文件拉不回来」。逐项要求见
+[`docs/runbooks/host-environment.md`](docs/runbooks/host-environment.md)。
+
 | # | 在哪 | 做什么 | 结果 |
 |---|---|---|---|
 | 1 | 设备上 | 连 WiFi，打开「WiFi 传输」 | 屏幕上显示设备的 IP，记下来 |
