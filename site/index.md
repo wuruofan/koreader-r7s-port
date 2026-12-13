@@ -113,6 +113,13 @@ python3 tools/r7s_backup.py --host <刚才记下的IP> --backend http
 风险比在已经装过的设备上跑高</b>。所以第 2 步的快照别跳 —— 它是你的退路。
 </div>
 
+<div class="notice warn">
+<strong>这一步会顺带装上微信读书插件。</strong>它是第三方插件，微信读书已在
+2026-12-03 起封过一批用第三方插件的账号（12-04 官方发了声明）⇒
+<b>用不用、用哪个账号，风险自负</b>。
+不想要就加 <code>--no-plugin</code>（KOReader 本体照常装）。
+</div>
+
 ```bash
 # ① 建议：先写好维护通道的口令（文件内容就是口令本身）
 printf '%s' '你的口令' > /tmp/r7s.pass && chmod 600 /tmp/r7s.pass
