@@ -98,17 +98,17 @@ FTP（数据连接由设备连回电脑），配不对会表现成「能拿到 r
 任何东西的时候。已经装过本项目（2323 通）的设备去掉 `--backend http` 就行，随时可以再跑
 一次做对比。
 
-想顺便给维护通道设个口令（2323 默认没有口令，等于一个 root shell），在上面那条命令后面加
-参数即可：
+维护通道 2323 默认没有口令，等于局域网内一个免口令的 root shell。共享网络、宿舍、公司这类
+环境建议设上，自家网络可以先跳过。设的话把上面那条命令换成：
 
 ```bash
-printf '%s' '你的口令' > /tmp/r7s.pass && chmod 600 /tmp/r7s.pass
 python3 tools/r7s_install.py --stock --host <IP> --takeover \
-    --backdoor-pass-file /tmp/r7s.pass
+    --backdoor-pass '你的口令'
 ```
 
-口令在装机时写入，设备从第一次开机起就要口令，中间不会出现「无口令 root shell」的窗口。
-口令只在开机时读一次，所以装完再补设，得重启才生效。
+口令在这几十秒里会出现在本机的 `ps` 里；介意的话改用 `--backdoor-pass-file`，先把口令写进
+一个只有你能读的文件（做法见 [`INSTALL.md`](INSTALL.md) §4.3）。口令只在开机时读一次，
+所以装完之后再补设，得重启才生效。
 
 <details>
 <summary>不想一步到位？展开分步版</summary>
@@ -230,9 +230,10 @@ KOReader 里的 weread 插件（整本下载、绕过会员体系缓存内容）
 它只在你的 WiFi 网段内可达，但同网段的任何人都能直接拿到 root。咖啡厅、公司、酒店、共享
 热点这类环境，不要开着这个通道用这台设备。
 
-想要更安全，装机时带上 `--backdoor-pass-file`（见 `INSTALL.md` §4.3），从第一次开机起就要
-口令；或者直接关掉这个端口，在设备上 `touch /user/r7s_boot_telnet_off`。两个开关都在下次
-重启时生效，所以口令要在装机时写，别等装完再补。
+想要更安全，装机时带上 `--backdoor-pass '你的口令'`（或 `--backdoor-pass-file`，见
+`INSTALL.md` §4.3），从第一次开机起就要口令；或者直接关掉这个端口，在设备上
+`touch /user/r7s_boot_telnet_off`。两个开关都在下次重启时生效，所以口令要在装机时写，
+别等装完再补。
 
 忘了口令也不是死局：KOReader 自带终端插件，屏上就是一个不用口令的 root shell；另外还有
 三条恢复路径，见 `INSTALL.md` 的「万一你忘了口令」。

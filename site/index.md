@@ -104,41 +104,23 @@ python3 tools/r7s_backup.py --host <刚才记下的IP> --backend http
 ## 第 3 步 · 在电脑上：跑一条命令
 
 <div class="notice warn">
-<strong>这条命令是整条链路里最没把握的一步。</strong>下面这条 <code>--stock</code>
-（从原厂状态一条命令装完）<b>从未在真正的原厂设备上整机跑通过</b>，整条链路只在离线的
-「假原厂设备」（厂商 web server 和 FTP 的本地替身）上验过传输层。设备参数、显示方向、
-拿 root 的方式都是真机实测的，但第一次在原厂机上跑它，风险比在已经装过的设备上跑要高。
-第 2 步的快照别跳，那就是你的退路。
+<strong>先读这三条，再按回车。</strong>
+<ul>
+<li>这条 <code>--stock</code> 路径<strong>从未在真正的原厂设备上整机跑通过</strong>：整条链路
+只在离线的「假原厂设备」上验过传输层。所以第 2 步的快照别跳，那就是你的退路。</li>
+<li>它会顺带装上微信读书插件。第三方插件，2026 年 12 月起有账号被封的先例；不想要就加
+<code>--no-plugin</code>，KOReader 本体照常装。</li>
+<li>它靠厂商固件里的上传漏洞拿 root。这个漏洞对同型号每一台都成立，所以只对自己的设备用。</li>
+</ul>
 </div>
 
-<div class="notice warn">
-<strong>这一步会顺带装上微信读书插件。</strong>它是第三方插件，2026 年 12 月 3 日起
-微信读书封过一批用第三方插件的账号，12 月 4 日官方发了声明，点名了 KOReader 的这类插件。
-用不用、用哪个账号，风险自负；不想要就加 <code>--no-plugin</code>，KOReader 本体照常装。
-</div>
-
-<div class="notice warn">
-<strong>它靠厂商固件里的一个漏洞拿 root。</strong>原厂设备没有命令通道，脚本是借「WiFi 传输」
-的上传处理拿到 root 的（原理和约束在 INSTALL 的第 3 节）。这个漏洞对所有同型号设备都成立，
-所以这条命令只该对着你自己的设备跑，不要拿它去碰别人的机器。
-</div>
+就这一条命令：
 
 ```bash
-# ① 建议先写好维护通道的口令（文件内容就是口令本身）
-printf '%s' '你的口令' > /tmp/r7s.pass && chmod 600 /tmp/r7s.pass
-
-# ② 装机（一条命令做完所有事）
-python3 tools/r7s_install.py --stock --host <刚才记下的IP> --takeover \
-    --backdoor-pass-file /tmp/r7s.pass
+python3 tools/r7s_install.py --stock --host <刚才记下的IP> --takeover
 ```
 
-<div class="notice warn">
-<strong>2323 默认没有口令。</strong>加上 <code>--backdoor-pass-file</code> 之后，口令在装机时
-就写进设备，从第一次开机起就要口令，中间不会出现「无口令 root shell」的窗口。口令只在开机
-时读一次，所以装完再补设，得重启才生效。
-</div>
-
-这条命令会自己做完所有事：
+它自己会做完这五步（3 到 9 分钟，大半时间在等下载）：
 
 | 阶段 | 做什么 | 大约多久 |
 |---|---|---|
@@ -148,10 +130,28 @@ python3 tools/r7s_install.py --stock --host <刚才记下的IP> --takeover \
 | 3 | 装网络守护和开机引导 wrapper | 10 秒 |
 | 4 | 逐项核对 md5，跑自检 | 30 秒 |
 
-做完之后：屏幕上打印一段验收结果，全是 `ok`。
+做完之后：屏幕上打印一段验收结果，全是 `ok`。找不到设备也没关系，它会自己在网段里找 2323
+端口，用设备自报的型号 `epd78a` 确认身份，不依赖任何私有标识。
 
-命令找不到设备也没关系：它会在网段里找 2323 端口，用设备自报的型号 `epd78a` 确认身份，
-不依赖任何私有标识。当然也可以直接用屏幕上那个 IP，加 `--host <IP>`。
+### 想给维护通道加口令？（可选，建议做）
+
+2323 默认没有口令，等于局域网内一个免口令的 root shell。共享网络、宿舍、公司这类环境建议
+设上，自家网络可以先跳过——装完在第 6 步补设，代价是得重启一次。
+
+最省事的是直接带在命令后面：
+
+```bash
+python3 tools/r7s_install.py --stock --host <刚才记下的IP> --takeover \
+    --backdoor-pass '你的口令'
+```
+
+口令在这几十秒里会出现在本机的 `ps` 里。介意的话改成先写文件：
+
+```bash
+printf '%s' '你的口令' > /tmp/r7s.pass && chmod 600 /tmp/r7s.pass
+python3 tools/r7s_install.py --stock --host <刚才记下的IP> --takeover \
+    --backdoor-pass-file /tmp/r7s.pass
+```
 
 ---
 
@@ -200,7 +200,7 @@ python3 tools/r7s_shell.py --exec 'tail -3 /user/r7s_coldboot.log'
 | 事项 | 怎么做 |
 |---|---|
 | 关掉「WiFi 传输」 | 在原厂界面里关掉。原厂的 FTP 和 HTTP 没有认证，同网段任何设备都能读写你的阅读器；只有进原厂界面时才有这个面，进 KOReader 就不启动 |
-| 给 2323 设口令 | 第 3 步带了 `--backdoor-pass-file` 就跳过这一行；否则在设备上建 `/user/r7s_backdoor.pass`，下次重启生效 |
+| 给 2323 设口令 | 第 3 步带了 `--backdoor-pass` 或 `--backdoor-pass-file` 就跳过这一行；否则在设备上建 `/user/r7s_backdoor.pass`（内容就是口令），下次重启生效 |
 | 或者干脆关掉 2323 | `touch /user/r7s_boot_telnet_off`，下次重启后这个端口就不存在了 |
 
 2323 默认没有口令，等于一个 root shell。它只在你的 WiFi 网段内可达，但同网段任何人都能

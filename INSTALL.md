@@ -180,22 +180,19 @@ python3 tools/r7s_backup.py --host <设备IP> --backend http
 ## 4. 装机（一条命令）
 
 ```bash
-# ① 建议先写好维护通道的口令（文件内容就是口令本身，结尾换行会被去掉）
-printf '%s' '你的口令' > /tmp/r7s.pass && chmod 600 /tmp/r7s.pass
-
-# ② 原厂设备：先走 HTTP 注入拿 root，然后装 KOReader + 适配 + 守护 + 开机引导
-python3 tools/r7s_install.py --stock --host <设备IP> --takeover \
-    --backdoor-pass-file /tmp/r7s.pass
+# 原厂设备：先走 HTTP 注入拿 root，然后装 KOReader + 适配 + 守护 + 开机引导
+python3 tools/r7s_install.py --stock --host <设备IP> --takeover
 
 # 已经改造过的设备（telnet 2323 已经通）则去掉 --stock
-python3 tools/r7s_install.py --host <设备IP> --takeover \
-    --backdoor-pass-file /tmp/r7s.pass
+python3 tools/r7s_install.py --host <设备IP> --takeover
 ```
 
 `--takeover` 会改开机引导（`/opt/script/startqpe` 和 `/user/r7s_startqpe.sh`），改完要
-重启才生效。`--backdoor-pass-file` 可选，但强烈建议加上：它让 2323 维护通道从第一次开机
-起就要口令，否则中间会有一段「无口令 root shell」的窗口，见 §4.3。也可以写成
-`--backdoor-pass '你的口令'`，但命令行会出现在 `ps` 里，所以还是用文件。
+重启才生效。
+
+上面两条都没带口令，装完 2323 就是无口令的 root shell。想从第一次开机起就要口令，把
+`--backdoor-pass '你的口令'` 加在命令后面即可（口令会短暂出现在 `ps` 里）；更稳妥的写法是
+先写成文件再用 `--backdoor-pass-file` 指过去，两种做法都在 §4.3。
 
 这条命令自己会做完所有事，不需要你手动跑 `make-dist.sh`：
 
@@ -245,7 +242,15 @@ python3 tools/r7s_install.py --stock --host <设备IP> --takeover       # 装机
 装机时会在设备上开一个 2323 端口的 telnet 维护通道，默认用 `/bin/sh` 当 login 程序，
 也就是没有口令。
 
-推荐在装机时就把口令一起写进去，同一条命令里带上即可：
+最省事的写法是直接带在命令后面（口令在这几十秒里会出现在本机的 `ps` 里）：
+
+```bash
+python3 tools/r7s_install.py --stock --host <设备IP> --takeover \
+    --backdoor-pass '你的口令'
+```
+
+不想留下这段 `ps` 记录，就先写成文件再指过去。口令文件的内容就是口令本身，结尾的换行会被
+去掉：
 
 ```bash
 printf '%s' '你的口令' > /tmp/r7s.pass && chmod 600 /tmp/r7s.pass
