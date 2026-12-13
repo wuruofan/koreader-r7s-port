@@ -27,6 +27,9 @@ repository: wuruofan/koreader-r7s-port
 baseurl: "/koreader-r7s-port"
 
 # 不做 permalink 魔法：唯一的页面就是 site/index.md ⇒ /
+# ⚠️ 全局 `permalink` 只管 **posts**，**对页面无效**（页面的 URL 由源路径决定：
+#    site/index.md ⇒ /site/）。要它落在站点根，得在**页面的 front matter** 里写
+#    `permalink: /` —— 见 site/index.md。这里这行只作为 posts 的默认值。
 permalink: /
 
 markdown: kramdown

@@ -1,6 +1,10 @@
 ---
 title: 装机向导
 layout: default
+# ⚠️ **必须写在这里**：全局 `_config.yml` 的 `permalink` 只管 **posts**，
+#    **对页面无效** ⇒ 页面 URL 会由源路径决定（site/index.md ⇒ /site/）。
+#    写在这里才落在站点根 ⇒ https://wuruofan.github.io/koreader-r7s-port/
+permalink: /
 ---
 
 <style>
