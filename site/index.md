@@ -1,5 +1,5 @@
 ---
-title: 装机向导
+title: 国文 R7s KOReader 装机向导
 layout: default
 # 页面 URL：全局 `permalink` 只管 posts，对页面无效（site/index.md 会落在 /site/）。
 permalink: /
@@ -28,7 +28,7 @@ permalink: /
 }
 .notice p:first-child { margin-top: 0; }
 .notice p:last-child { margin-bottom: 0; }
-.notice ol { margin: 0.4em 0 0; padding-left: 1.5em; }
+.notice ul, .notice ol { margin: 0.4em 0 0; padding-left: 1.5em; }
 .notice li { margin: 0.35em 0; }
 
 /* 这个站只有一页，顶部导航里只有「装机向导」一个链接，和下面的 H1 重复。
@@ -37,30 +37,42 @@ permalink: /
 .site-nav { display: none; }
 </style>
 
-# 装机向导
-
-这一页写给第一次装的人：按顺序做下去，每一步都说明做完之后该看到什么。
-只想看命令的话，[README](https://github.com/wuruofan/koreader-r7s-port#快速开始) 里有一份浓缩版。
+# 国文 R7s KOReader 装机向导
 
 <div class="notice">
-<strong>全程大约 30 到 45 分钟，中间有两次需要人在设备旁边。</strong>
-装好之后，设备每次开机都会自己联网，并直接进 KOReader。
+<strong>这套教程会动到什么</strong>
+<ul>
+<li>用原厂系统的上传漏洞拿到 root；</li>
+<li>root 之后改原系统的开机引导，也就是 <code>/opt/script/startqpe</code> 和配套的几个脚本；</li>
+<li>装入 KOReader 和微读插件。</li>
+</ul>
+<p>不会动的部分：uboot、内核、分区表、原厂镜像分区，这些一个字节都不改。</p>
 </div>
 
 <div class="notice warn">
-<strong>先说风险。</strong>这条路要替换设备的开机引导文件。换坏了，开机就既没有网络也没有
-界面，而 USB 口在这台机器上只能当 U 盘用，给不了命令行，只能有人到设备跟前处理。
-第二步的快照就是为这种情况准备的，请不要跳过。
+<strong>风险须知</strong>
+<ul>
+<li><strong>刷砖风险。</strong>装机要替换开机引导文件。换坏了，开机既没有网络也没有界面，而 USB
+口在这台机器上只能当 U 盘用，给不了命令行，只能有人到设备跟前处理。第二步的快照就是为这种
+情况准备的，不要跳过。</li>
+<li><strong>调试风险。</strong>这套东西还在改，装的过程中可能报错，得自己看日志、自己判断。</li>
+<li><strong>封号风险。</strong>默认会装微读插件。第三方插件，2026 年 12 月起有账号因此被封；
+不想要就加 <code>--no-plugin</code>。</li>
+</ul>
+<p><strong>适合谁：</strong>知道装机脚本会改动系统里的哪些部分，会用 AI 工具照着报错一步步排查的
+人。继续往下读，就默认你已知晓以上风险。</p>
 </div>
+
+只想看命令的话，[README](https://github.com/wuruofan/koreader-r7s-port#快速开始) 里有一份浓缩版。
 
 ## 准备
 
-| 需要 | 说明 |
-|---|---|
-| 一台国文 R7s | 型号 `epd78a`，屏幕背面或包装上能看到 |
-| 一台电脑 | macOS 或 Linux，要能跑 Python 3.8 以上。Windows 见下 |
-| 同一个 WiFi | 电脑和设备连同一个路由器或热点 |
-| 30 到 45 分钟 | 大部分时间在等下载 |
+| 需要          | 说明                                                 |
+| ------------- | ---------------------------------------------------- |
+| 一台国文 R7s  | 型号 `epd78a`，屏幕背面或包装上能看到                |
+| 一台电脑      | macOS 或 Linux，要能跑 Python 3.8 以上。Windows 见下 |
+| 同一个 WiFi   | 电脑和设备连同一个路由器或热点                       |
+| 30 到 45 分钟 | 大部分时间在等下载                                   |
 
 Windows 没验证过。装机过程要调用 <code>sh</code> 脚本，还要用主动模式的 FTP（数据连接由
 设备连回电脑）。环境没配好时不会报错，只会表现成「能拿到 root，文件传不回来」。具体要求、
@@ -134,13 +146,13 @@ python3 tools/r7s_install.py --stock --host <刚才记下的IP> --takeover
 
 它会依次做完五个阶段（3 到 9 分钟，大半时间在等下载）：
 
-| 阶段 | 做什么 | 大约多久 |
-|---|---|---|
-| 0 | 下载官方 KOReader 包（核对 sha256），打成 tar 包推给设备 | 3–8 分钟（41 MB） |
-| 1 | 下载微信读书插件（版本与摘要钉在登记表里） | 30 秒 |
-| 2 | 应用设备适配（显示、触摸、前光、电源、旋转） | 10 秒 |
-| 3 | 装网络守护和开机引导 wrapper | 10 秒 |
-| 4 | 逐项核对 md5，跑自检 | 30 秒 |
+| 阶段 | 做什么                                                   | 大约多久          |
+| ---- | -------------------------------------------------------- | ----------------- |
+| 0    | 下载官方 KOReader 包（核对 sha256），打成 tar 包推给设备 | 3–8 分钟（41 MB） |
+| 1    | 下载微信读书插件（版本与摘要钉在登记表里）               | 30 秒             |
+| 2    | 应用设备适配（显示、触摸、前光、电源、旋转）             | 10 秒             |
+| 3    | 装网络守护和开机引导 wrapper                             | 10 秒             |
+| 4    | 逐项核对 md5，跑自检                                     | 30 秒             |
 
 做完之后，屏幕上会打出一段验收结果，全是 `ok`。找不到设备也没关系：它会自己在网段里
 扫 2323 端口，再用设备自报的型号 `epd78a` 认身份，不依赖任何私有标识。
@@ -171,10 +183,10 @@ python3 tools/r7s_install.py --stock --host <刚才记下的IP> --takeover \
 
 这一步同样只能在设备上做。
 
-| 方式 | 怎么做 | 需要网络吗 |
-|---|---|---|
-| 软重启 | 设备 shell 里 `sync; /sbin/reboot` | 需要通道还活着 |
-| 硬断电 | 长按电源键 6 秒以上，再短按约 1 秒上电 | 不需要 |
+| 方式   | 怎么做                                 | 需要网络吗     |
+| ------ | -------------------------------------- | -------------- |
+| 软重启 | 设备 shell 里 `sync; /sbin/reboot`     | 需要通道还活着 |
+| 硬断电 | 长按电源键 6 秒以上，再短按约 1 秒上电 | 不需要         |
 
 硬断电能不能成，看的是 `pmu_powkey_off_time = 6000 ms`：从按下开始计时，中途松手就取消。
 按住到屏幕出现关机提示（约 4 秒），再继续按住 2 秒左右；松手之后等满 20 秒，关机才算走完。
@@ -209,11 +221,11 @@ python3 tools/r7s_shell.py --exec 'tail -3 /user/r7s_coldboot.log'
 
 ## 第六步：安全收尾
 
-| 事项 | 怎么做 |
-|---|---|
-| 关掉「WiFi 传书」 | 在原厂界面里关掉。原厂的 FTP 和 HTTP 没有认证，同网段任何设备都能读写你的阅读器；这个入口只在进原厂界面时才开着，进了 KOReader 就不启动 |
-| 给 2323 设口令 | 第三步带了 `--backdoor-pass` 或 `--backdoor-pass-file` 就跳过这一行；否则在设备上建 `/user/r7s_backdoor.pass`（内容就是口令），下次重启生效 |
-| 或者干脆关掉 2323 | `touch /user/r7s_boot_telnet_off`，下次重启后这个端口就不存在了 |
+| 事项              | 怎么做                                                                                                                                      |
+| ----------------- | ------------------------------------------------------------------------------------------------------------------------------------------- |
+| 关掉「WiFi 传书」 | 在原厂界面里关掉。原厂的 FTP 和 HTTP 没有认证，同网段任何设备都能读写你的阅读器；这个入口只在进原厂界面时才开着，进了 KOReader 就不启动     |
+| 给 2323 设口令    | 第三步带了 `--backdoor-pass` 或 `--backdoor-pass-file` 就跳过这一行；否则在设备上建 `/user/r7s_backdoor.pass`（内容就是口令），下次重启生效 |
+| 或者干脆关掉 2323 | `touch /user/r7s_boot_telnet_off`，下次重启后这个端口就不存在了                                                                             |
 
 2323 默认没有口令，等于一个 root shell。它只在你的 WiFi 网段内可达，但同网段任何人都能
 直接拿到 root。咖啡厅、公司、酒店、共享热点这类环境，不要开着这个通道用这台设备。
@@ -225,15 +237,15 @@ python3 tools/r7s_shell.py --exec 'tail -3 /user/r7s_coldboot.log'
 
 ## 卡住了
 
-| 症状 | 多半是 |
-|---|---|
-| 设备连不上 | 没连 WiFi，没开「WiFi 传书」，设备睡了（原厂就是会睡，按电源键唤醒），或者不在同一网段 |
-| HTTP 注入没反应 | 「WiFi 传书」没开；或者注入串里带了空格、`&`、`"` |
-| telnet 2323 连不上 | 守护还没起来，或者正在自愈。看 `/user/r7s_net.status`，别手动 down 网卡 |
-| 屏幕全黑、全白，方向反了 | 显示路径没合上，跑 `python3 tools/r7s_verify.py geom` |
-| 墨水残影严重 | 波形被改成了 GC16 或 GL16，改回 `EINK_CLEAR_MODE`（`/user/r7s_wave_policy`） |
-| 点击没反应但屏变了 | 输入独占（grab）开着，用 `KO_DONT_GRAB_INPUT=true` 关掉 |
-| 装完还是原厂界面 | `/user/r7s_last_reader` 里没有 `koreader`，在开机选择器里选一次 KOReader |
+| 症状                     | 多半是                                                                                 |
+| ------------------------ | -------------------------------------------------------------------------------------- |
+| 设备连不上               | 没连 WiFi，没开「WiFi 传书」，设备睡了（原厂就是会睡，按电源键唤醒），或者不在同一网段 |
+| HTTP 注入没反应          | 「WiFi 传书」没开；或者注入串里带了空格、`&`、`"`                                      |
+| telnet 2323 连不上       | 守护还没起来，或者正在自愈。看 `/user/r7s_net.status`，别手动 down 网卡                |
+| 屏幕全黑、全白，方向反了 | 显示路径没合上，跑 `python3 tools/r7s_verify.py geom`                                  |
+| 墨水残影严重             | 波形被改成了 GC16 或 GL16，改回 `EINK_CLEAR_MODE`（`/user/r7s_wave_policy`）           |
+| 点击没反应但屏变了       | 输入独占（grab）开着，用 `KO_DONT_GRAB_INPUT=true` 关掉                                |
+| 装完还是原厂界面         | `/user/r7s_last_reader` 里没有 `koreader`，在开机选择器里选一次 KOReader               |
 
 更细的排错见 [INSTALL.md §9](https://github.com/wuruofan/koreader-r7s-port/blob/main/INSTALL.md)。
 
@@ -241,10 +253,10 @@ python3 tools/r7s_shell.py --exec 'tail -3 /user/r7s_coldboot.log'
 
 ## 想了解更多
 
-| 想知道的 | 去哪看 |
-|---|---|
+| 想知道的                                | 去哪看                                                                                                    |
+| --------------------------------------- | --------------------------------------------------------------------------------------------------------- |
 | 设备到底有什么（SoC、屏幕、内核、电池） | [设备事实](https://github.com/wuruofan/koreader-r7s-port/blob/main/docs/07-hardware/SPEC-device-facts.md) |
-| 会撞到哪些坑（每个都写了怎么判断） | [踩坑总账](https://github.com/wuruofan/koreader-r7s-port/blob/main/docs/traps-and-pitfalls.md) |
-| 怎么改端口层和开机脚本 | [移植文档](https://github.com/wuruofan/koreader-r7s-port/tree/main/docs/06-koreader-port) |
-| 维护者平时怎么干活 | [runbooks](https://github.com/wuruofan/koreader-r7s-port/tree/main/docs/runbooks) |
-| 微信读书插件 | [weread.koplugin](https://github.com/wuruofan/weread.koplugin) |
+| 会撞到哪些坑（每个都写了怎么判断）      | [踩坑总账](https://github.com/wuruofan/koreader-r7s-port/blob/main/docs/traps-and-pitfalls.md)            |
+| 怎么改端口层和开机脚本                  | [移植文档](https://github.com/wuruofan/koreader-r7s-port/tree/main/docs/06-koreader-port)                 |
+| 维护者平时怎么干活                      | [runbooks](https://github.com/wuruofan/koreader-r7s-port/tree/main/docs/runbooks)                         |
+| 微信读书插件                            | [weread.koplugin](https://github.com/wuruofan/weread.koplugin)                                            |
