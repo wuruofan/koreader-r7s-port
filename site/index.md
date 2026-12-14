@@ -31,10 +31,10 @@ permalink: /
 .notice ul, .notice ol { margin: 0.4em 0 0; padding-left: 1.5em; }
 .notice li { margin: 0.35em 0; }
 
-/* 这个站只有一页，顶部导航里只有「装机向导」一个链接，和下面的 H1 重复。
-   minima 没有提供关掉导航的开关（minima 2.5.1 的 header.html 会遍历所有带 title 的页面），
-   所以在这里藏掉，而不是再造一个 header 覆盖文件。 */
-.site-nav { display: none; }
+/* 这个站只有一页，minima 的骨架两块都是重复信息：顶部站点名和页脚站点名都叫「国文 R7s」，
+   而页面标题已经由下面的 H1 给了，站点描述也已经在 <meta name="description"> 里。
+   两块一起藏掉，导航也随顶部一起没了。想恢复就删掉这一行。 */
+.site-header, .site-footer { display: none; }
 </style>
 
 # 国文 R7s KOReader 装机向导
