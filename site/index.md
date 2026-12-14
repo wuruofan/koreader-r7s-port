@@ -1,9 +1,11 @@
 ---
+title: 装机向导
 layout: default
 # 页面 URL：全局 `permalink` 只管 posts，对页面无效（site/index.md 会落在 /site/）。
 permalink: /
-# 不写 title 是刻意的：minima 会把每个带 title 的页面塞进顶部导航，而这个站只有一页，
-# 导航等于把下面的 H1 再念一遍。页面标题改由正文 H1 承担。
+# title 必须写：不写的话 jekyll-seo-tag 会把站点描述拼进 <title>，
+# 标签页标题变成「国文 R7s | 把 KOReader 装到国文 R7s 电子书阅读器上：…」。
+# 写了 title 之后的副作用是 minima 会把它塞进顶部导航，所以下面用 CSS 把导航藏掉。
 ---
 
 <style>
@@ -28,6 +30,11 @@ permalink: /
 .notice p:last-child { margin-bottom: 0; }
 .notice ol { margin: 0.4em 0 0; padding-left: 1.5em; }
 .notice li { margin: 0.35em 0; }
+
+/* 这个站只有一页，顶部导航里只有「装机向导」一个链接，和下面的 H1 重复。
+   minima 没有提供关掉导航的开关（minima 2.5.1 的 header.html 会遍历所有带 title 的页面），
+   所以在这里藏掉，而不是再造一个 header 覆盖文件。 */
+.site-nav { display: none; }
 </style>
 
 # 装机向导
