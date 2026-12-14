@@ -40,30 +40,35 @@ permalink: /
 # 国文 R7s KOReader 装机向导
 
 <div class="notice">
-<strong>这套教程会动到什么</strong>
+<strong>✅ 本教程会改动的内容</strong>
 <ul>
-<li>用原厂系统的上传漏洞拿到 root；</li>
-<li>root 之后改原系统的开机引导，也就是 <code>/opt/script/startqpe</code> 和配套的几个脚本；</li>
-<li>装入 KOReader 和微读插件。</li>
+<li>利用原厂上传漏洞拿到 root；</li>
+<li>装入 KOReader 和微读插件；</li>
+<li>修改原系统的开机引导脚本。</li>
 </ul>
-<p>不会动的部分：uboot、内核、分区表、原厂镜像分区，这些一个字节都不改。</p>
+<p><strong>❌ 不会动的部分</strong><br>
+uboot、内核、分区表、原厂镜像分区等，尽可能保证原系统安全。</p>
 </div>
 
 <div class="notice warn">
-<strong>风险须知</strong>
+<strong>⚠️ 风险须知</strong>
 <ul>
-<li><strong>刷砖风险。</strong>装机要替换开机引导文件。换坏了，开机既没有网络也没有界面，而 USB
-口在这台机器上只能当 U 盘用，给不了命令行，只能有人到设备跟前处理。第二步的快照就是为这种
-情况准备的，不要跳过。</li>
-<li><strong>调试风险。</strong>这套东西还在改，装的过程中可能报错，得自己看日志、自己判断。</li>
-<li><strong>封号风险。</strong>默认会装微读插件。第三方插件，2026 年 12 月起有账号因此被封；
-不想要就加 <code>--no-plugin</code>。</li>
+<li><strong>刷砖风险。</strong>本教程会替换原系统的引导流程，存在变砖可能。作者已经尽力设计了
+生命通道、熔断机制和 MTP 救援路径，但仍无法完全排除。第二步的快照备份请不要跳过。</li>
+<li><strong>调试风险。</strong>软件都有 bug。这套教程会 root 你的设备，改错了同样会导致变砖。</li>
+<li><strong>封号风险。</strong>默认会装微读插件。2026 年 12 月起，小红书上能看到第三方插件
+登录导致微信读书封号的帖子；这个插件近期也被原作者闭源、转为付费。因使用微读插件造成的
+封号损失，作者不承担责任。不想要的话，装的时候加 <code>--no-plugin</code>。</li>
 </ul>
-<p><strong>适合谁：</strong>知道装机脚本会改动系统里的哪些部分，会用 AI 工具照着报错一步步排查的
+<p><strong>适合谁：</strong>知道装机脚本会改动系统里的哪些部分、会用 AI 工具辅助安装和排错的
 人。继续往下读，就默认你已知晓以上风险。</p>
 </div>
 
-只想看命令的话，[README](https://github.com/wuruofan/koreader-r7s-port#快速开始) 里有一份浓缩版。
+<div class="notice">
+<strong>❗ 免责声明</strong>
+<p>本教程仅用于开发学习，漏洞发掘仅用于开发测试，属个人兴趣研究，不对任何设备的安全性做承诺。
+本仓库涉及的任何脚本不得用于商业牟利。</p>
+</div>
 
 ## 准备
 
@@ -252,6 +257,9 @@ python3 tools/r7s_shell.py --exec 'tail -3 /user/r7s_coldboot.log'
 ---
 
 ## 想了解更多
+
+请阅读公开仓库 [README](https://github.com/wuruofan/koreader-r7s-port#快速开始) 。
+
 
 | 想知道的                                | 去哪看                                                                                                    |
 | --------------------------------------- | --------------------------------------------------------------------------------------------------------- |
